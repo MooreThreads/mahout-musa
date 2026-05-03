@@ -15,6 +15,11 @@
 // limitations under the License.
 
 fn main() {
+    // Link MUSA runtime library
+    let musa_path = std::env::var("MUSA_PATH").unwrap_or_else(|_| "/usr/local/musa".to_string());
+    println!("cargo:rustc-link-search=native={}/lib", musa_path);
+    println!("cargo:rustc-link-lib=musart");
+
     // Use vendored protoc to avoid missing protoc in CI/dev environments
     unsafe {
         std::env::set_var("PROTOC", protoc_bin_vendored::protoc_bin_path().unwrap());

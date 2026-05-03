@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "musarc",
     "qdp-core",
     "qdp-kernels",
     "qdp-python",
@@ -17,7 +18,7 @@ license = "Apache-2.0"
 # CUDA runtime bindings (using 0.13+ for alloc_zeros support)
 # Using CUDA 12.5 as baseline (compatible with most modern GPUs)
 # 0.13+ provides crucial device-side allocation APIs that avoid CPU memory overhead
-cudarc = { version = "0.13", features = ["cuda-12050"] }
+cudarc = { path = "musarc", package = "musarc" }
 # Build dependencies (locked to minor version for CUDA 13 / C++20 support)
 cc = "1.2"
 # Utilities (Rust 2024 Edition compatible)

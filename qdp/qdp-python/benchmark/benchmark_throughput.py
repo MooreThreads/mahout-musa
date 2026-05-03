@@ -176,8 +176,8 @@ def run_pennylane(num_qubits: int, total_batches: int, batch_size: int, prefetch
         return 0.0, 0.0
 
     dev = qml.device("default.qubit", wires=num_qubits)
-    cuda_available = torch.cuda.is_available()
-    target_device = "cuda" if cuda_available else "cpu"
+    cuda_available = getattr(torch, "musa", None) is not None and torch.musa.is_available()
+    target_device = "musa" if cuda_available else "cpu"
 
     @qml.qnode(dev, interface="torch")
     def circuit(inputs):
@@ -195,7 +195,7 @@ def run_pennylane(num_qubits: int, total_batches: int, batch_size: int, prefetch
         wb = torch.tensor(warmup_batch, dtype=torch.float32, device=target_device)
         _ = circuit(wb)
     if cuda_available:
-        torch.cuda.synchronize()
+        (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
 
     start = time.perf_counter()
     processed = 0
@@ -211,7 +211,7 @@ def run_pennylane(num_qubits: int, total_batches: int, batch_size: int, prefetch
         processed += len(batch)
 
     if cuda_available:
-        torch.cuda.synchronize()
+        (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
     duration = time.perf_counter() - start
     throughput = processed / duration if duration > 0 else 0.0
     print(f"  Total Time: {duration:.4f} s ({throughput:.1f} vectors/sec)")
@@ -240,9 +240,9 @@ def run_mahout_amd(num_qubits: int, total_batches: int, batch_size: int, prefetc
     for warmup_batch in prefetched_batches(
         WARMUP_BATCHES, batch_size, 1 << num_qubits, prefetch
     ):
-        wb = torch.tensor(warmup_batch, dtype=torch.float32, device="cuda")
+        wb = torch.tensor(warmup_batch, dtype=torch.float32, device="musa")
         _ = engine.encode(wb, num_qubits, "amplitude")
-    torch.cuda.synchronize()
+    (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
 
     start = time.perf_counter()
     processed = 0
@@ -250,12 +250,12 @@ def run_mahout_amd(num_qubits: int, total_batches: int, batch_size: int, prefetc
     for batch in prefetched_batches(
         total_batches, batch_size, 1 << num_qubits, prefetch
     ):
-        batch_t = torch.tensor(batch, dtype=torch.float32, device="cuda")
+        batch_t = torch.tensor(batch, dtype=torch.float32, device="musa")
         state = engine.encode(batch_t, num_qubits, "amplitude")
         _ = state.abs().sum()
         processed += len(batch)
 
-    torch.cuda.synchronize()
+    (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
     duration = time.perf_counter() - start
     throughput = processed / duration if duration > 0 else 0.0
     print(f"  Total Time: {duration:.4f} s ({throughput:.1f} vectors/sec)")
@@ -280,8 +280,8 @@ def run_pytorch_ref(
         print(f"[PyTorch-ref] qumat_qdp.torch_ref unavailable: {exc}")
         return 0.0, 0.0
 
-    cuda_available = torch.cuda.is_available()
-    target_device = "cuda" if cuda_available else "cpu"
+    cuda_available = getattr(torch, "musa", None) is not None and torch.musa.is_available()
+    target_device = "musa" if cuda_available else "cpu"
 
     # Warmup: amortize first kernel launches.
     for warmup_batch in prefetched_batches(
@@ -290,7 +290,7 @@ def run_pytorch_ref(
         wb = torch.tensor(warmup_batch, dtype=torch.float32, device=target_device)
         _ = amplitude_encode(wb, num_qubits)
     if cuda_available:
-        torch.cuda.synchronize()
+        (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
 
     start = time.perf_counter()
     processed = 0
@@ -304,7 +304,7 @@ def run_pytorch_ref(
         processed += len(batch)
 
     if cuda_available:
-        torch.cuda.synchronize()
+        (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
     duration = time.perf_counter() - start
     throughput = processed / duration if duration > 0 else 0.0
     print(f"  Total Time: {duration:.4f} s ({throughput:.1f} vectors/sec)")
@@ -351,7 +351,7 @@ def run_pennylane_amdgpu(
     ):
         for vec in warmup_batch:
             _ = circuit(np.asarray(vec, dtype=np.float32))
-    torch.cuda.synchronize()
+    (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
 
     start = time.perf_counter()
     processed = 0
@@ -366,11 +366,11 @@ def run_pennylane_amdgpu(
             states.append(circuit(np.asarray(vec, dtype=np.float32)))
             processed += 1
         gpu_tensor = torch.tensor(
-            np.array(states), device="cuda", dtype=torch.complex64
+            np.array(states), device="musa", dtype=torch.complex64
         )
         _ = gpu_tensor.abs().sum()
 
-    torch.cuda.synchronize()
+    (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
     duration = time.perf_counter() - start
     throughput = processed / duration if duration > 0 else 0.0
     print(f"  Total Time: {duration:.4f} s ({throughput:.1f} vectors/sec)")
@@ -383,7 +383,7 @@ def run_qiskit(num_qubits: int, total_batches: int, batch_size: int, prefetch: i
         return 0.0, 0.0
 
     backend = AerSimulator(method="statevector")
-    cuda_available = torch.cuda.is_available()
+    cuda_available = getattr(torch, "musa", None) is not None and torch.musa.is_available()
 
     # Warmup: amortize Qiskit transpile-cache + AerSimulator first-call cost.
     for warmup_batch in prefetched_batches(
@@ -397,7 +397,7 @@ def run_qiskit(num_qubits: int, total_batches: int, batch_size: int, prefetch: i
             t_qc = transpile(qc, backend)
             backend.run(t_qc).result()
     if cuda_available:
-        torch.cuda.synchronize()
+        (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
 
     start = time.perf_counter()
     processed = 0
@@ -419,7 +419,7 @@ def run_qiskit(num_qubits: int, total_batches: int, batch_size: int, prefetch: i
 
         if cuda_available:
             gpu_tensor = torch.tensor(
-                np.array(batch_states), device="cuda", dtype=torch.complex64
+                np.array(batch_states), device="musa", dtype=torch.complex64
             )
             _ = gpu_tensor.abs().sum()
         else:
@@ -427,7 +427,7 @@ def run_qiskit(num_qubits: int, total_batches: int, batch_size: int, prefetch: i
             _ = cpu_tensor.abs().sum()
 
     if cuda_available:
-        torch.cuda.synchronize()
+        (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
     duration = time.perf_counter() - start
     throughput = processed / duration if duration > 0 else 0.0
     print(f"\n  Total Time: {duration:.4f} s ({throughput:.1f} vectors/sec)")

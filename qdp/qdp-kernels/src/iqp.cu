@@ -27,8 +27,8 @@
 // - enable_zz=1: theta(x) = sum_i x_i * data_i + sum_{i<j} x_i * x_j * data_ij
 //                (n + n*(n-1)/2 parameters)
 
-#include <cuda_runtime.h>
-#include <cuComplex.h>
+#include <musa_runtime.h>
+#include <muComplex.h>
 #include <math.h>
 #include "kernel_config.h"
 
@@ -67,7 +67,7 @@ __device__ double compute_phase(
 // Compute the unnormalized amplitude for basis state |z> via a naive O(2^n) sum over x
 // (O(4^n) total work if amplitudes for all 2^n basis states z are computed):
 //   sum_x exp(i*theta(x)) * (-1)^popcount(x AND z)
-__device__ cuDoubleComplex compute_amplitude_naive(
+__device__ muDoubleComplex compute_amplitude_naive(
     const double* __restrict__ data,
     size_t z,
     size_t state_len,
@@ -87,7 +87,7 @@ __device__ cuDoubleComplex compute_amplitude_naive(
         imag_sum += sign * sin_phase;
     }
 
-    return make_cuDoubleComplex(real_sum, imag_sum);
+    return make_muDoubleComplex(real_sum, imag_sum);
 }
 
 // ============================================================================
@@ -97,7 +97,7 @@ __device__ cuDoubleComplex compute_amplitude_naive(
 
 __global__ void iqp_encode_kernel_naive(
     const double* __restrict__ data,
-    cuDoubleComplex* __restrict__ state,
+    muDoubleComplex* __restrict__ state,
     size_t state_len,
     unsigned int num_qubits,
     int enable_zz
@@ -105,11 +105,11 @@ __global__ void iqp_encode_kernel_naive(
     size_t z = blockIdx.x * blockDim.x + threadIdx.x;
     if (z >= state_len) return;
 
-    cuDoubleComplex amp = compute_amplitude_naive(data, z, state_len, num_qubits, enable_zz);
+    muDoubleComplex amp = compute_amplitude_naive(data, z, state_len, num_qubits, enable_zz);
 
     // Normalize by 1/2^n (state_len = 2^n)
     double norm = 1.0 / (double)state_len;
-    state[z] = make_cuDoubleComplex(cuCreal(amp) * norm, cuCimag(amp) * norm);
+    state[z] = make_muDoubleComplex(muCreal(amp) * norm, muCimag(amp) * norm);
 }
 
 
@@ -121,7 +121,7 @@ __global__ void iqp_encode_kernel_naive(
 // Uses a grid-stride loop so large state vectors can reuse a fixed launch size.
 __global__ void iqp_phase_kernel(
     const double* __restrict__ data,
-    cuDoubleComplex* __restrict__ state,
+    muDoubleComplex* __restrict__ state,
     size_t state_len,
     unsigned int num_qubits,
     int enable_zz
@@ -135,7 +135,7 @@ __global__ void iqp_phase_kernel(
 
         double cos_phase, sin_phase;
         sincos(phase, &sin_phase, &cos_phase);
-        state[x] = make_cuDoubleComplex(cos_phase, sin_phase);
+        state[x] = make_muDoubleComplex(cos_phase, sin_phase);
     }
 }
 
@@ -143,7 +143,7 @@ __global__ void iqp_phase_kernel(
 // Each thread handles one butterfly pair per stage
 // Walsh-Hadamard butterfly: (a, b) -> (a + b, a - b)
 __global__ void fwt_butterfly_stage_kernel(
-    cuDoubleComplex* __restrict__ state,
+    muDoubleComplex* __restrict__ state,
     size_t state_len,
     unsigned int stage,  // 0 to n-1
     double norm_factor
@@ -167,14 +167,14 @@ __global__ void fwt_butterfly_stage_kernel(
         const size_t j = i + stride;
 
         // Load values
-        cuDoubleComplex a = state[i];
-        cuDoubleComplex b = state[j];
-        cuDoubleComplex sum = cuCadd(a, b);
-        cuDoubleComplex diff = cuCsub(a, b);
+        muDoubleComplex a = state[i];
+        muDoubleComplex b = state[j];
+        muDoubleComplex sum = muCadd(a, b);
+        muDoubleComplex diff = muCsub(a, b);
 
         if (apply_normalization) {
-            sum = make_cuDoubleComplex(cuCreal(sum) * norm_factor, cuCimag(sum) * norm_factor);
-            diff = make_cuDoubleComplex(cuCreal(diff) * norm_factor, cuCimag(diff) * norm_factor);
+            sum = make_muDoubleComplex(muCreal(sum) * norm_factor, muCimag(sum) * norm_factor);
+            diff = make_muDoubleComplex(muCreal(diff) * norm_factor, muCimag(diff) * norm_factor);
         }
 
         // Butterfly: (a, b) -> (a + b, a - b)
@@ -187,13 +187,13 @@ __global__ void fwt_butterfly_stage_kernel(
 // Used when the entire state fits in shared memory.
 __global__ void iqp_phase_fwt_shared_normalize_kernel(
     const double* __restrict__ data,
-    cuDoubleComplex* __restrict__ state,
+    muDoubleComplex* __restrict__ state,
     size_t state_len,
     unsigned int num_qubits,
     int enable_zz,
     double norm_factor
 ) {
-    extern __shared__ cuDoubleComplex shared_state[];
+    extern __shared__ muDoubleComplex shared_state[];
 
     size_t tid = threadIdx.x;
     size_t bid = blockIdx.x;
@@ -208,7 +208,7 @@ __global__ void iqp_phase_fwt_shared_normalize_kernel(
         double phase = compute_phase(data, i, num_qubits, enable_zz);
         double cos_phase, sin_phase;
         sincos(phase, &sin_phase, &cos_phase);
-        shared_state[i] = make_cuDoubleComplex(cos_phase, sin_phase);
+        shared_state[i] = make_muDoubleComplex(cos_phase, sin_phase);
     }
     __syncthreads();
 
@@ -225,28 +225,28 @@ __global__ void iqp_phase_fwt_shared_normalize_kernel(
             size_t i = block_idx * block_size + pair_offset;
             size_t j = i + stride;
 
-            cuDoubleComplex a = shared_state[i];
-            cuDoubleComplex b = shared_state[j];
+            muDoubleComplex a = shared_state[i];
+            muDoubleComplex b = shared_state[j];
 
-            shared_state[i] = cuCadd(a, b);
-            shared_state[j] = cuCsub(a, b);
+            shared_state[i] = muCadd(a, b);
+            shared_state[j] = muCsub(a, b);
         }
         __syncthreads();
     }
 
     // Write back once, after applying the global 1/2^n normalization.
     for (size_t i = tid; i < state_len; i += blockDim.x) {
-        cuDoubleComplex val = shared_state[i];
-        state[i] = make_cuDoubleComplex(
-            cuCreal(val) * norm_factor,
-            cuCimag(val) * norm_factor
+        muDoubleComplex val = shared_state[i];
+        state[i] = make_muDoubleComplex(
+            muCreal(val) * norm_factor,
+            muCimag(val) * norm_factor
         );
     }
 }
 
 // Step 3: Normalize the state by 1/state_len (= 1/2^n)
 __global__ void normalize_state_kernel(
-    cuDoubleComplex* __restrict__ state,
+    muDoubleComplex* __restrict__ state,
     size_t state_len,
     double norm_factor
 ) {
@@ -255,10 +255,10 @@ __global__ void normalize_state_kernel(
     for (size_t idx = blockIdx.x * blockDim.x + threadIdx.x;
          idx < state_len;
          idx += stride) {
-        cuDoubleComplex val = state[idx];
-        state[idx] = make_cuDoubleComplex(
-            cuCreal(val) * norm_factor,
-            cuCimag(val) * norm_factor
+        muDoubleComplex val = state[idx];
+        state[idx] = make_muDoubleComplex(
+            muCreal(val) * norm_factor,
+            muCimag(val) * norm_factor
         );
     }
 }
@@ -269,7 +269,7 @@ __global__ void normalize_state_kernel(
 
 __global__ void iqp_encode_batch_kernel_naive(
     const double* __restrict__ data_batch,
-    cuDoubleComplex* __restrict__ state_batch,
+    muDoubleComplex* __restrict__ state_batch,
     size_t num_samples,
     size_t state_len,
     unsigned int num_qubits,
@@ -289,9 +289,9 @@ __global__ void iqp_encode_batch_kernel_naive(
         const size_t z = global_idx & state_mask;
         const double* data = data_batch + sample_idx * data_len;
 
-        cuDoubleComplex amp = compute_amplitude_naive(data, z, state_len, num_qubits, enable_zz);
+        muDoubleComplex amp = compute_amplitude_naive(data, z, state_len, num_qubits, enable_zz);
 
-        state_batch[global_idx] = make_cuDoubleComplex(cuCreal(amp) * norm, cuCimag(amp) * norm);
+        state_batch[global_idx] = make_muDoubleComplex(muCreal(amp) * norm, muCimag(amp) * norm);
     }
 }
 
@@ -303,7 +303,7 @@ __global__ void iqp_encode_batch_kernel_naive(
 // Step 1: Compute the normalized phase vector for all samples in batch.
 __global__ void iqp_phase_batch_kernel(
     const double* __restrict__ data_batch,
-    cuDoubleComplex* __restrict__ state_batch,
+    muDoubleComplex* __restrict__ state_batch,
     size_t num_samples,
     size_t state_len,
     unsigned int num_qubits,
@@ -326,7 +326,7 @@ __global__ void iqp_phase_batch_kernel(
 
         double cos_phase, sin_phase;
         sincos(phase, &sin_phase, &cos_phase);
-        state_batch[global_idx] = make_cuDoubleComplex(
+        state_batch[global_idx] = make_muDoubleComplex(
             cos_phase * norm_factor,
             sin_phase * norm_factor
         );
@@ -336,7 +336,7 @@ __global__ void iqp_phase_batch_kernel(
 // Step 2: FWT butterfly stage for batch (global memory)
 // Processes all samples in parallel
 __global__ void fwt_butterfly_batch_kernel(
-    cuDoubleComplex* __restrict__ state_batch,
+    muDoubleComplex* __restrict__ state_batch,
     size_t num_samples,
     size_t state_len,
     unsigned int num_qubits,
@@ -370,18 +370,18 @@ __global__ void fwt_butterfly_batch_kernel(
         const size_t j = base + local_j;
 
         // Load values
-        cuDoubleComplex a = state_batch[i];
-        cuDoubleComplex b = state_batch[j];
+        muDoubleComplex a = state_batch[i];
+        muDoubleComplex b = state_batch[j];
 
         // Butterfly: (a, b) -> (a + b, a - b)
-        state_batch[i] = cuCadd(a, b);
-        state_batch[j] = cuCsub(a, b);
+        state_batch[i] = muCadd(a, b);
+        state_batch[j] = muCsub(a, b);
     }
 }
 
 // Step 3: Normalize all samples in batch
 __global__ void normalize_batch_kernel(
-    cuDoubleComplex* __restrict__ state_batch,
+    muDoubleComplex* __restrict__ state_batch,
     size_t total_elements,
     double norm_factor
 ) {
@@ -390,10 +390,10 @@ __global__ void normalize_batch_kernel(
     for (size_t idx = blockIdx.x * blockDim.x + threadIdx.x;
          idx < total_elements;
          idx += stride) {
-        cuDoubleComplex val = state_batch[idx];
-        state_batch[idx] = make_cuDoubleComplex(
-            cuCreal(val) * norm_factor,
-            cuCimag(val) * norm_factor
+        muDoubleComplex val = state_batch[idx];
+        state_batch[idx] = make_muDoubleComplex(
+            muCreal(val) * norm_factor,
+            muCimag(val) * norm_factor
         );
     }
 }
@@ -411,7 +411,7 @@ extern "C" {
 /// * stream - CUDA stream for async execution (nullptr = default stream)
 ///
 /// # Returns
-/// CUDA error code (0 = cudaSuccess)
+/// CUDA error code (0 = musaSuccess)
 ///
 /// # Algorithm
 /// For num_qubits >= FWT_MIN_QUBITS, uses Fast Walsh-Hadamard Transform:
@@ -425,13 +425,13 @@ int launch_iqp_encode(
     size_t state_len,
     unsigned int num_qubits,
     int enable_zz,
-    cudaStream_t stream
+    musaStream_t stream
 ) {
     if (state_len == 0 || num_qubits == 0) {
-        return cudaErrorInvalidValue;
+        return musaErrorInvalidValue;
     }
 
-    cuDoubleComplex* state_complex_d = static_cast<cuDoubleComplex*>(state_d);
+    muDoubleComplex* state_complex_d = static_cast<muDoubleComplex*>(state_d);
     const int blockSize = DEFAULT_BLOCK_SIZE;
     const double norm_factor = 1.0 / (double)state_len;
 
@@ -445,7 +445,7 @@ int launch_iqp_encode(
             num_qubits,
             enable_zz
         );
-        return (int)cudaGetLastError();
+        return (int)musaGetLastError();
     }
 
     // FWT-based implementation for larger n
@@ -455,7 +455,7 @@ int launch_iqp_encode(
     if (num_qubits <= FWT_SHARED_MEM_THRESHOLD) {
         // Shared-memory fast path: phase generation, full FWT, and normalization
         // happen in a single launch and touch global memory only once.
-        size_t shared_mem_size = state_len * sizeof(cuDoubleComplex);
+        size_t shared_mem_size = state_len * sizeof(muDoubleComplex);
         iqp_phase_fwt_shared_normalize_kernel<<<1, blockSize, shared_mem_size, stream>>>(
             data_d,
             state_complex_d,
@@ -489,7 +489,7 @@ int launch_iqp_encode(
         }
     }
 
-    return (int)cudaGetLastError();
+    return (int)musaGetLastError();
 }
 
 /// Launch batch IQP encoding kernel using FWT optimization
@@ -505,7 +505,7 @@ int launch_iqp_encode(
 /// * stream - CUDA stream for async execution
 ///
 /// # Returns
-/// CUDA error code (0 = cudaSuccess)
+/// CUDA error code (0 = musaSuccess)
 ///
 /// # Algorithm
 /// For num_qubits >= FWT_MIN_QUBITS, uses Fast Walsh-Hadamard Transform:
@@ -521,13 +521,13 @@ int launch_iqp_encode_batch(
     unsigned int num_qubits,
     unsigned int data_len,
     int enable_zz,
-    cudaStream_t stream
+    musaStream_t stream
 ) {
     if (num_samples == 0 || state_len == 0 || num_qubits == 0) {
-        return cudaErrorInvalidValue;
+        return musaErrorInvalidValue;
     }
 
-    cuDoubleComplex* state_complex_d = static_cast<cuDoubleComplex*>(state_batch_d);
+    muDoubleComplex* state_complex_d = static_cast<muDoubleComplex*>(state_batch_d);
     const int blockSize = DEFAULT_BLOCK_SIZE;
     const size_t total_elements = num_samples * state_len;
     const size_t blocks_needed = (total_elements + blockSize - 1) / blockSize;
@@ -545,7 +545,7 @@ int launch_iqp_encode_batch(
             data_len,
             enable_zz
         );
-        return (int)cudaGetLastError();
+        return (int)musaGetLastError();
     }
 
     // FWT-based implementation for larger n
@@ -579,7 +579,7 @@ int launch_iqp_encode_batch(
         );
     }
 
-    return (int)cudaGetLastError();
+    return (int)musaGetLastError();
 }
 
 } // extern "C"

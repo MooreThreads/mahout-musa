@@ -345,11 +345,11 @@ class TestDevicePlacement:
         result = amplitude_encode(data, num_qubits=2, device="cpu")
         assert result.device.type == "cpu"
 
-    @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA not available")
+    @pytest.mark.skipif(not (hasattr(torch, "musa") and getattr(torch, "musa", None) is not None and torch.musa.is_available()), reason="MUSA not available")
     def test_gpu_output(self):
         data = torch.randn(2, 4, dtype=torch.float64)
-        result = amplitude_encode(data, num_qubits=2, device="cuda:0")
-        assert result.device.type == "cuda"
+        result = amplitude_encode(data, num_qubits=2, device="musa:0")
+        assert result.device.type == "musa"
 
 
 # ---------------------------------------------------------------------------
@@ -365,7 +365,7 @@ class TestCrossValidation:
         pytest.importorskip("_qdp")
 
     @pytest.mark.gpu
-    @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA not available")
+    @pytest.mark.skipif(not (hasattr(torch, "musa") and getattr(torch, "musa", None) is not None and torch.musa.is_available()), reason="MUSA not available")
     @pytest.mark.parametrize("encoding", ["amplitude", "angle", "basis", "iqp"])
     def test_encoding_matches_rust(self, encoding):
         import _qdp
@@ -393,10 +393,10 @@ class TestCrossValidation:
         rust_tensor = torch.from_dlpack(rust_qt)
 
         # PyTorch reference path
-        pt_data = torch.tensor(np_data, dtype=torch.float64, device="cuda:0")
+        pt_data = torch.tensor(np_data, dtype=torch.float64, device="musa:0")
         if encoding == "basis":
             pt_data = pt_data.flatten()
-        ref_tensor = encode(pt_data, num_qubits, encoding, device="cuda:0")
+        ref_tensor = encode(pt_data, num_qubits, encoding, device="musa:0")
 
         assert torch.allclose(
             rust_tensor.to(torch.complex128),

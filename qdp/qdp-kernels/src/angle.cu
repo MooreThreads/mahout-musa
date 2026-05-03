@@ -19,14 +19,14 @@
 // For each qubit angle x_k, build a product state:
 // |psi(x)> = ⊗_k (cos(x_k)|0> + sin(x_k)|1>)
 
-#include <cuda_runtime.h>
-#include <cuComplex.h>
+#include <musa_runtime.h>
+#include <muComplex.h>
 #include <math.h>
 #include "kernel_config.h"
 
 __global__ void angle_encode_kernel(
     const double* __restrict__ angles,
-    cuDoubleComplex* __restrict__ state,
+    muDoubleComplex* __restrict__ state,
     size_t state_len,
     unsigned int num_qubits
 ) {
@@ -39,12 +39,12 @@ __global__ void angle_encode_kernel(
         amplitude *= ((idx >> bit) & 1U) ? sin(angle) : cos(angle);
     }
 
-    state[idx] = make_cuDoubleComplex(amplitude, 0.0);
+    state[idx] = make_muDoubleComplex(amplitude, 0.0);
 }
 
 __global__ void angle_encode_kernel_f32(
     const float* __restrict__ angles,
-    cuComplex* __restrict__ state,
+    muComplex* __restrict__ state,
     size_t state_len,
     unsigned int num_qubits
 ) {
@@ -57,12 +57,12 @@ __global__ void angle_encode_kernel_f32(
         amplitude *= ((idx >> bit) & 1U) ? sinf(angle) : cosf(angle);
     }
 
-    state[idx] = make_cuComplex(amplitude, 0.0f);
+    state[idx] = make_muComplex(amplitude, 0.0f);
 }
 
 __global__ void angle_encode_batch_kernel(
     const double* __restrict__ angles_batch,
-    cuDoubleComplex* __restrict__ state_batch,
+    muDoubleComplex* __restrict__ state_batch,
     size_t num_samples,
     size_t state_len,
     unsigned int num_qubits
@@ -84,13 +84,13 @@ __global__ void angle_encode_batch_kernel(
             amplitude *= ((element_idx >> bit) & 1U) ? sin(angle) : cos(angle);
         }
 
-        state_batch[global_idx] = make_cuDoubleComplex(amplitude, 0.0);
+        state_batch[global_idx] = make_muDoubleComplex(amplitude, 0.0);
     }
 }
 
 __global__ void angle_encode_batch_kernel_f32(
     const float* __restrict__ angles_batch,
-    cuComplex* __restrict__ state_batch,
+    muComplex* __restrict__ state_batch,
     size_t num_samples,
     size_t state_len,
     unsigned int num_qubits
@@ -112,7 +112,7 @@ __global__ void angle_encode_batch_kernel_f32(
             amplitude *= ((element_idx >> bit) & 1U) ? sinf(angle) : cosf(angle);
         }
 
-        state_batch[global_idx] = make_cuComplex(amplitude, 0.0f);
+        state_batch[global_idx] = make_muComplex(amplitude, 0.0f);
     }
 }
 
@@ -128,19 +128,19 @@ extern "C" {
 /// * stream - CUDA stream for async execution (nullptr = default stream)
 ///
 /// # Returns
-/// CUDA error code (0 = cudaSuccess)
+/// CUDA error code (0 = musaSuccess)
 int launch_angle_encode(
     const double* angles_d,
     void* state_d,
     size_t state_len,
     unsigned int num_qubits,
-    cudaStream_t stream
+    musaStream_t stream
 ) {
     if (state_len == 0 || num_qubits == 0) {
-        return cudaErrorInvalidValue;
+        return musaErrorInvalidValue;
     }
 
-    cuDoubleComplex* state_complex_d = static_cast<cuDoubleComplex*>(state_d);
+    muDoubleComplex* state_complex_d = static_cast<muDoubleComplex*>(state_d);
 
     const int blockSize = DEFAULT_BLOCK_SIZE;
     const int gridSize = (state_len + blockSize - 1) / blockSize;
@@ -152,7 +152,7 @@ int launch_angle_encode(
         num_qubits
     );
 
-    return (int)cudaGetLastError();
+    return (int)musaGetLastError();
 }
 
 /// Launch angle encoding kernel for float32 input
@@ -165,19 +165,19 @@ int launch_angle_encode(
 /// * stream - CUDA stream for async execution (nullptr = default stream)
 ///
 /// # Returns
-/// CUDA error code (0 = cudaSuccess)
+/// CUDA error code (0 = musaSuccess)
 int launch_angle_encode_f32(
     const float* angles_d,
     void* state_d,
     size_t state_len,
     unsigned int num_qubits,
-    cudaStream_t stream
+    musaStream_t stream
 ) {
     if (state_len == 0 || num_qubits == 0) {
-        return cudaErrorInvalidValue;
+        return musaErrorInvalidValue;
     }
 
-    cuComplex* state_complex_d = static_cast<cuComplex*>(state_d);
+    muComplex* state_complex_d = static_cast<muComplex*>(state_d);
 
     const int blockSize = DEFAULT_BLOCK_SIZE;
     const int gridSize = (state_len + blockSize - 1) / blockSize;
@@ -189,7 +189,7 @@ int launch_angle_encode_f32(
         num_qubits
     );
 
-    return (int)cudaGetLastError();
+    return (int)musaGetLastError();
 }
 
 /// Launch batch angle encoding kernel
@@ -203,20 +203,20 @@ int launch_angle_encode_f32(
 /// * stream - CUDA stream for async execution
 ///
 /// # Returns
-/// CUDA error code (0 = cudaSuccess)
+/// CUDA error code (0 = musaSuccess)
 int launch_angle_encode_batch(
     const double* angles_batch_d,
     void* state_batch_d,
     size_t num_samples,
     size_t state_len,
     unsigned int num_qubits,
-    cudaStream_t stream
+    musaStream_t stream
 ) {
     if (num_samples == 0 || state_len == 0 || num_qubits == 0) {
-        return cudaErrorInvalidValue;
+        return musaErrorInvalidValue;
     }
 
-    cuDoubleComplex* state_complex_d = static_cast<cuDoubleComplex*>(state_batch_d);
+    muDoubleComplex* state_complex_d = static_cast<muDoubleComplex*>(state_batch_d);
 
     const int blockSize = DEFAULT_BLOCK_SIZE;
     const size_t total_elements = num_samples * state_len;
@@ -232,7 +232,7 @@ int launch_angle_encode_batch(
         num_qubits
     );
 
-    return (int)cudaGetLastError();
+    return (int)musaGetLastError();
 }
 
 /// Launch batch angle encoding kernel for float32 input
@@ -246,20 +246,20 @@ int launch_angle_encode_batch(
 /// * stream - CUDA stream for async execution
 ///
 /// # Returns
-/// CUDA error code (0 = cudaSuccess)
+/// CUDA error code (0 = musaSuccess)
 int launch_angle_encode_batch_f32(
     const float* angles_batch_d,
     void* state_batch_d,
     size_t num_samples,
     size_t state_len,
     unsigned int num_qubits,
-    cudaStream_t stream
+    musaStream_t stream
 ) {
     if (num_samples == 0 || state_len == 0 || num_qubits == 0) {
-        return cudaErrorInvalidValue;
+        return musaErrorInvalidValue;
     }
 
-    cuComplex* state_complex_d = static_cast<cuComplex*>(state_batch_d);
+    muComplex* state_complex_d = static_cast<muComplex*>(state_batch_d);
 
     const int blockSize = DEFAULT_BLOCK_SIZE;
     const size_t total_elements = num_samples * state_len;
@@ -275,7 +275,7 @@ int launch_angle_encode_batch_f32(
         num_qubits
     );
 
-    return (int)cudaGetLastError();
+    return (int)musaGetLastError();
 }
 
 } // extern "C"

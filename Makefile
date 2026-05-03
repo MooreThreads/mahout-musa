@@ -16,8 +16,9 @@
 
 .PHONY: test_rust test_python tests pre-commit setup-test-python install-llvm-cov setup-benchmark
 
-# Detect NVIDIA GPU
-HAS_NVIDIA := $(shell command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi -L >/dev/null 2>&1 && echo yes || echo no)
+# Detect MUSA GPU (Moore Threads)
+HAS_MUSA := $(shell command -v mthreads-gmi >/dev/null 2>&1 && mthreads-gmi >/dev/null 2>&1 && echo yes || echo no)
+HAS_MCC := $(shell command -v mcc >/dev/null 2>&1 && echo yes || echo no)
 
 setup-test-python:
 	uv sync --group dev
@@ -26,18 +27,18 @@ install-llvm-cov:
 	@cargo llvm-cov --version >/dev/null 2>&1 || (echo "[INFO] Installing cargo-llvm-cov..." && cargo install cargo-llvm-cov)
 
 test_rust: install-llvm-cov
-ifeq ($(HAS_NVIDIA),yes)
+ifeq ($(HAS_MCC),yes)
 	cd qdp && cargo llvm-cov test --workspace --exclude qdp-python --html --output-dir target/llvm-cov/html
 	cd qdp && cargo llvm-cov report --summary-only
 else
-	@echo "[SKIP] No NVIDIA GPU detected, skipping test_rust"
+	@echo "[SKIP] No MUSA compiler (mcc) detected, skipping test_rust"
 endif
 
 test_python: setup-test-python
-ifeq ($(HAS_NVIDIA),yes)
+ifeq ($(HAS_MCC),yes)
 	unset CONDA_PREFIX && uv run --active maturin develop --manifest-path qdp/qdp-python/Cargo.toml
 else
-	@echo "[SKIP] No NVIDIA GPU detected, skipping maturin develop"
+	@echo "[SKIP] No MUSA compiler (mcc) detected, skipping maturin develop"
 endif
 	uv run pytest --cov=qumat --cov=qumat_qdp --cov-report=term-missing --cov-report=html:htmlcov
 
@@ -47,7 +48,7 @@ pre-commit: setup-test-python
 	uv run pre-commit run --all-files
 
 setup-benchmark: setup-test-python
-ifeq ($(HAS_NVIDIA),yes)
+ifeq ($(HAS_MCC),yes)
 	@echo "[INFO] Setting up benchmark environment..."
 	uv sync --group dev --extra qdp
 	uv sync --project qdp/qdp-python --group benchmark --active
@@ -65,8 +66,8 @@ ifeq ($(HAS_NVIDIA),yes)
 	@echo ""
 	@echo "[INFO] See qdp/qdp-python/benchmark/README.md for more options."
 else
-	@echo "[SKIP] No NVIDIA GPU detected, skipping maturin develop"
+	@echo "[SKIP] No MUSA compiler (mcc) detected, skipping maturin develop"
 	@echo "[INFO] Setting up benchmark environment (CPU-only)..."
 	uv sync --project qdp/qdp-python --group benchmark --active
-	@echo "[INFO] Benchmarks require NVIDIA GPU. Setup completed for manual execution."
+	@echo "[INFO] Benchmarks require MUSA GPU. Setup completed for manual execution."
 endif

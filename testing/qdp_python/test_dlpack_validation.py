@@ -24,7 +24,7 @@ QdpEngine = _qdp.QdpEngine
 
 
 def _cuda_available():
-    return torch.cuda.is_available()
+    return getattr(torch, "musa", None) is not None and torch.musa.is_available()
 
 
 def _engine():
@@ -36,7 +36,7 @@ def test_cuda_float32_amplitude_supported() -> None:
     """1D float32 CUDA tensor should be supported for amplitude encoding via GPU pointer f32 path."""
     engine = _engine()
     # 1D float32 CUDA tensor (contiguous)
-    t = torch.randn(4, dtype=torch.float32, device="cuda")
+    t = torch.randn(4, dtype=torch.float32, device="musa")
     result = engine.encode(t, num_qubits=2, encoding_method="amplitude")
     assert result is not None
 
@@ -54,7 +54,7 @@ def test_cuda_float32_amplitude_2d_supported() -> None:
     t = torch.tensor(
         [[3.0, 4.0, 0.0, 0.0], [1.0, 2.0, 2.0, 1.0]],
         dtype=torch.float32,
-        device="cuda",
+        device="musa",
     )
 
     result = engine.encode(t, num_qubits=2, encoding_method="amplitude")
@@ -76,7 +76,7 @@ def test_cuda_float32_amplitude_2d_supported() -> None:
             ],
         ],
         dtype=torch.complex64,
-        device="cuda",
+        device="musa",
     )
     assert torch.allclose(qt, expected)
 
@@ -88,7 +88,7 @@ def test_cuda_float32_amplitude_2d_respects_engine_precision() -> None:
     t = torch.tensor(
         [[3.0, 4.0, 0.0, 0.0], [1.0, 2.0, 2.0, 1.0]],
         dtype=torch.float32,
-        device="cuda",
+        device="musa",
     )
 
     result = engine.encode(t, num_qubits=2, encoding_method="amplitude")
@@ -110,7 +110,7 @@ def test_cuda_float32_amplitude_2d_respects_engine_precision() -> None:
             ],
         ],
         dtype=torch.complex128,
-        device="cuda",
+        device="musa",
     )
     assert torch.allclose(qt, expected)
 
@@ -119,7 +119,7 @@ def test_cuda_float32_amplitude_2d_respects_engine_precision() -> None:
 def test_cuda_float32_angle_supported_single_sample() -> None:
     """1D float32 CUDA tensor should be supported for single-sample angle encoding."""
     engine = _engine()
-    t = torch.tensor([torch.pi / 2, 0.0], dtype=torch.float32, device="cuda")
+    t = torch.tensor([torch.pi / 2, 0.0], dtype=torch.float32, device="musa")
 
     result = engine.encode(t, num_qubits=2, encoding_method="angle")
     assert result is not None
@@ -132,7 +132,7 @@ def test_cuda_float32_angle_supported_single_sample() -> None:
     expected = torch.tensor(
         [[0.0 + 0j, 1.0 + 0j, 0.0 + 0j, 0.0 + 0j]],
         dtype=torch.complex64,
-        device="cuda",
+        device="musa",
     )
     assert torch.allclose(qt, expected, atol=1e-6, rtol=1e-6)
 
@@ -144,7 +144,7 @@ def test_cuda_float32_angle_2d_supported() -> None:
     t = torch.tensor(
         [[0.0, 0.0], [torch.pi / 2, 0.0]],
         dtype=torch.float32,
-        device="cuda",
+        device="musa",
     )
 
     result = engine.encode(t, num_qubits=2, encoding_method="angle")
@@ -161,7 +161,7 @@ def test_cuda_float32_angle_2d_supported() -> None:
             [0.0 + 0j, 1.0 + 0j, 0.0 + 0j, 0.0 + 0j],
         ],
         dtype=torch.complex64,
-        device="cuda",
+        device="musa",
     )
     assert torch.allclose(qt, expected, atol=1e-6, rtol=1e-6)
 
@@ -170,7 +170,7 @@ def test_cuda_float32_angle_2d_supported() -> None:
 def test_cuda_float32_angle_non_contiguous_rejected() -> None:
     """1D float32 CUDA angle tensor must still be contiguous."""
     engine = _engine()
-    t = torch.randn(4, dtype=torch.float32, device="cuda")[::2]
+    t = torch.randn(4, dtype=torch.float32, device="musa")[::2]
     assert t.stride(0) != 1
 
     with pytest.raises(RuntimeError, match="contiguous"):
@@ -181,7 +181,7 @@ def test_cuda_float32_angle_non_contiguous_rejected() -> None:
 def test_cuda_float16_angle_rejected() -> None:
     """Angle encoding should not accept float16 CUDA tensors."""
     engine = _engine()
-    t = torch.tensor([0.0, torch.pi / 2], dtype=torch.float16, device="cuda")
+    t = torch.tensor([0.0, torch.pi / 2], dtype=torch.float16, device="musa")
 
     with pytest.raises(
         RuntimeError, match="float64 for angle encoding|supports only 1D"
@@ -194,7 +194,7 @@ def test_stride_1d_non_contiguous_rejected() -> None:
     """Non-contiguous 1D CUDA tensor (stride != 1) should fail with contiguous requirement."""
     engine = _engine()
     # Slice so stride is 2: shape (2,), stride (2,)
-    t = torch.randn(4, dtype=torch.float64, device="cuda")[::2]
+    t = torch.randn(4, dtype=torch.float64, device="musa")[::2]
     assert t.stride(0) != 1
     with pytest.raises(RuntimeError) as exc_info:
         engine.encode(t, num_qubits=1, encoding_method="amplitude")
@@ -209,7 +209,7 @@ def test_stride_2d_non_contiguous_rejected() -> None:
     """Non-contiguous 2D CUDA tensor should fail with contiguous requirement."""
     engine = _engine()
     # (4, 2) with strides (3, 2) -> not C-contiguous; expected for (4,2) is (2, 1)
-    t = torch.randn(4, 3, dtype=torch.float64, device="cuda")[:, ::2]
+    t = torch.randn(4, 3, dtype=torch.float64, device="musa")[:, ::2]
     assert t.dim() == 2
     assert t.shape == (4, 2)
     # Strides should be (3, 2) not (2, 1)
@@ -227,7 +227,7 @@ def test_stride_2d_non_contiguous_rejected() -> None:
 def test_valid_cuda_float64_1d_succeeds() -> None:
     """Valid 1D float64 contiguous CUDA tensor should encode successfully."""
     engine = _engine()
-    t = torch.randn(4, dtype=torch.float64, device="cuda")
+    t = torch.randn(4, dtype=torch.float64, device="musa")
     result = engine.encode(t, num_qubits=2, encoding_method="amplitude")
     assert result is not None
 
@@ -236,6 +236,6 @@ def test_valid_cuda_float64_1d_succeeds() -> None:
 def test_valid_cuda_float64_2d_succeeds() -> None:
     """Valid 2D float64 contiguous CUDA tensor should encode successfully."""
     engine = _engine()
-    t = torch.randn(3, 4, dtype=torch.float64, device="cuda")
+    t = torch.randn(3, 4, dtype=torch.float64, device="musa")
     result = engine.encode(t, num_qubits=2, encoding_method="amplitude")
     assert result is not None

@@ -56,8 +56,8 @@ def _select_engine_adapter(
 ) -> tuple[str, Any]:
     requested_backend = backend.lower().strip()
 
-    if requested_backend == "cuda":
-        return "cuda", _load_rust_cuda_engine(
+    if requested_backend == "musa":
+        return "musa", _load_rust_cuda_engine(
             device_id=device_id,
             precision=precision,
         )
@@ -76,7 +76,7 @@ class QdpEngine:
         self,
         device_id: int = 0,
         precision: str = "float32",
-        backend: str = "cuda",
+        backend: str = "musa",
     ) -> None:
         self.device_id = device_id
         self.precision = precision

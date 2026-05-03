@@ -341,13 +341,13 @@ class QuantumDataLoader:
 
         from qumat_qdp.torch_ref import encode
 
-        if torch.cuda.is_available():
-            if self._device_id < 0 or self._device_id >= torch.cuda.device_count():
+        if getattr(torch, "musa", None) is not None and torch.musa.is_available():
+            if self._device_id < 0 or self._device_id >= torch.musa.device_count():
                 raise ValueError(
-                    f"Invalid CUDA device_id {self._device_id}; "
-                    f"{torch.cuda.device_count()} device(s) available."
+                    f"Invalid MUSA device_id {self._device_id}; "
+                    f"{torch.musa.device_count()} device(s) available."
                 )
-            device = f"cuda:{self._device_id}"
+            device = f"musa:{self._device_id}"
         else:
             device = "cpu"
 

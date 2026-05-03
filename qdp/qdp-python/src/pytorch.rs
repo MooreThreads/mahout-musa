@@ -51,11 +51,11 @@ pub fn validate_tensor(tensor: &Bound<'_, PyAny>) -> PyResult<()> {
     Ok(())
 }
 
-/// Check if a PyTorch tensor is on a CUDA device
+/// Check if a PyTorch tensor is on a GPU device (MUSA)
 pub fn is_cuda_tensor(tensor: &Bound<'_, PyAny>) -> PyResult<bool> {
     let device = tensor.getattr("device")?;
     let device_type: String = device.getattr("type")?.extract()?;
-    Ok(device_type == "cuda")
+    Ok(device_type == "musa" || device_type == "privateuseone")
 }
 
 /// Validate array/tensor shape (must be 1D or 2D)
@@ -91,30 +91,29 @@ pub fn get_tensor_device_id(tensor: &Bound<'_, PyAny>) -> PyResult<i32> {
     Ok(device_index)
 }
 
-/// Get the current CUDA stream pointer for the tensor's device.
+/// Get the current MUSA stream pointer for the tensor's device.
 pub fn get_torch_cuda_stream_ptr(tensor: &Bound<'_, PyAny>) -> PyResult<*mut c_void> {
     let py = tensor.py();
     let torch = PyModule::import(py, "torch")
         .map_err(|_| PyRuntimeError::new_err("Failed to import torch module"))?;
-    let cuda = torch.getattr("cuda")?;
+    let musa = torch.getattr("musa")?;
     let device = tensor.getattr("device")?;
-    let stream = cuda.call_method1("current_stream", (device,))?;
+    let stream = musa.call_method1("current_stream", (device,))?;
 
-    // Defensive validation: ensure the stream is a CUDA stream on the same device
     let stream_device = stream.getattr("device").map_err(|_| {
-        PyRuntimeError::new_err("CUDA stream object from PyTorch is missing 'device' attribute")
+        PyRuntimeError::new_err("MUSA stream object from PyTorch is missing 'device' attribute")
     })?;
     let stream_device_type: String = stream_device
         .getattr("type")
         .and_then(|obj| obj.extract())
         .map_err(|_| {
             PyRuntimeError::new_err(
-                "Failed to extract CUDA stream device type from PyTorch stream.device",
+                "Failed to extract MUSA stream device type from PyTorch stream.device",
             )
         })?;
-    if stream_device_type != "cuda" {
+    if stream_device_type != "musa" && stream_device_type != "privateuseone" {
         return Err(PyRuntimeError::new_err(format!(
-            "Expected CUDA stream device type 'cuda', got '{}'",
+            "Expected MUSA stream device type, got '{}'",
             stream_device_type
         )));
     }
@@ -124,18 +123,18 @@ pub fn get_torch_cuda_stream_ptr(tensor: &Bound<'_, PyAny>) -> PyResult<*mut c_v
         .and_then(|obj| obj.extract())
         .map_err(|_| {
             PyRuntimeError::new_err(
-                "Failed to extract CUDA stream device index from PyTorch stream.device",
+                "Failed to extract MUSA stream device index from PyTorch stream.device",
             )
         })?;
     let tensor_device_index = get_tensor_device_id(tensor)?;
     if stream_device_index != tensor_device_index {
         return Err(PyRuntimeError::new_err(format!(
-            "CUDA stream device index ({}) does not match tensor device index ({})",
+            "MUSA stream device index ({}) does not match tensor device index ({})",
             stream_device_index, tensor_device_index
         )));
     }
 
-    let stream_ptr: u64 = stream.getattr("cuda_stream")?.extract()?;
+    let stream_ptr: u64 = stream.getattr("musa_stream")?.extract()?;
     Ok(if stream_ptr == 0 {
         std::ptr::null_mut()
     } else {
@@ -219,8 +218,8 @@ pub fn validate_cuda_tensor_for_encoding(
     let tensor_device_id = get_tensor_device_id(tensor)?;
     if tensor_device_id as usize != expected_device_id {
         return Err(PyRuntimeError::new_err(format!(
-            "Device mismatch: tensor is on cuda:{}, but engine is on cuda:{}. \
-             Move tensor with tensor.to('cuda:{}')",
+            "Device mismatch: tensor is on musa:{}, but engine is on musa:{}. \
+             Move tensor with tensor.to('musa:{}')",
             tensor_device_id, expected_device_id, expected_device_id
         )));
     }

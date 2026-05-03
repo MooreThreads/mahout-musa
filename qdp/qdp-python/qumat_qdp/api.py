@@ -191,13 +191,13 @@ class QdpBenchmark:
 
         from qumat_qdp.torch_ref import encode
 
-        if torch.cuda.is_available():
-            if self._device_id < 0 or self._device_id >= torch.cuda.device_count():
+        if getattr(torch, "musa", None) is not None and torch.musa.is_available():
+            if self._device_id < 0 or self._device_id >= torch.musa.device_count():
                 raise ValueError(
-                    f"Invalid CUDA device_id {self._device_id}; "
-                    f"{torch.cuda.device_count()} device(s) available."
+                    f"Invalid MUSA device_id {self._device_id}; "
+                    f"{torch.musa.device_count()} device(s) available."
                 )
-            device = f"cuda:{self._device_id}"
+            device = f"musa:{self._device_id}"
         else:
             device = "cpu"
         # _validate() guarantees these are not None.
@@ -234,15 +234,15 @@ class QdpBenchmark:
         # Warmup.
         for b in range(self._warmup_batches):
             encode(pool[b % pool_size], num_qubits, encoding_method, device=device)
-        if device.startswith("cuda"):
-            torch.cuda.synchronize()
+        if device.startswith("musa"):
+            (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
 
         # Timed run.
         start = time.perf_counter()
         for b in range(self._total_batches):
             encode(pool[b % pool_size], num_qubits, encoding_method, device=device)
-        if device.startswith("cuda"):
-            torch.cuda.synchronize()
+        if device.startswith("musa"):
+            (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
         duration = time.perf_counter() - start
 
         total_vectors = self._total_batches * batch_size

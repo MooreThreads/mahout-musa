@@ -111,6 +111,7 @@ impl QuantumTensor {
             let tensor = &(*self.ptr).dl_tensor;
             // DLPack device_type: kDLCUDA = 2, kDLROCM = 10, kDLCPU = 1
             let device_type = match tensor.device.device_type {
+                qdp_core::dlpack::DLDeviceType::kDLMUSA => 12,
                 qdp_core::dlpack::DLDeviceType::kDLCUDA => 2,
                 qdp_core::dlpack::DLDeviceType::kDLROCM => 10,
                 qdp_core::dlpack::DLDeviceType::kDLCPU => 1,

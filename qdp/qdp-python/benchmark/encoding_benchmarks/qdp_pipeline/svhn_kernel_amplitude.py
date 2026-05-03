@@ -125,7 +125,7 @@ def _filter_binary(X, Y):
 
 
 def encode_qdp(
-    X: np.ndarray, device_id: int = 0, qdp_backend: str = "cuda"
+    X: np.ndarray, device_id: int = 0, qdp_backend: str = "musa"
 ) -> torch.Tensor:
     """QdpEngine amplitude encode → GPU float64 tensor (n, 4096)."""
     engine = QdpEngine(device_id=device_id, precision="float64", backend=qdp_backend)
@@ -177,8 +177,8 @@ def main() -> None:
     )
     parser.add_argument(
         "--qdp-backend",
-        choices=("cuda", "amd"),
-        default="cuda",
+        choices=("musa", "amd"),
+        default="musa",
         help="QDP backend for direct state preparation (default: cuda)",
     )
     parser.add_argument("--data-home", type=str, default=None, help="Data cache dir")
@@ -190,7 +190,7 @@ def main() -> None:
     )
     print(f"  n_samples={args.n_samples}, {args.folds}-fold CV, C={args.svm_c}")
     print(
-        f"  GPU available: {torch.cuda.is_available()}, device_id: {args.device_id}, "
+        f"  GPU available: {getattr(torch, "musa", None) is not None and torch.musa.is_available()}, device_id: {args.device_id}, "
         f"qdp_backend: {args.qdp_backend}"
     )
     print()
@@ -217,14 +217,14 @@ def main() -> None:
     scaler = StandardScaler().fit(X_bin)
     X_scaled = scaler.transform(X_bin)
     X_encoded = encode_qdp(X_scaled, args.device_id, args.qdp_backend)
-    torch.cuda.synchronize()
+    (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
     encode_sec = time.perf_counter() - t0
     print(
         f"  Step 1: Scale+Encode ........  {encode_sec:.4f}s  (n={len(Y_bin)}, dim={STATE_DIM}, device={X_encoded.device})"
     )
 
     # Step 2: Full kernel matrix (GPU matmul → CPU)
-    torch.cuda.synchronize()
+    (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
     t0 = time.perf_counter()
     K_full = compute_kernel_gpu(X_encoded, X_encoded)
     kernel_sec = time.perf_counter() - t0

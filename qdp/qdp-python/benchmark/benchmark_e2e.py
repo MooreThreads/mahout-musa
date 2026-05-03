@@ -69,9 +69,9 @@ BATCH_SIZE = 64  # Small batch to stress loop overhead
 def clean_cache() -> None:
     """Clear GPU cache and Python garbage collection."""
     gc.collect()
-    if torch.cuda.is_available():
+    if getattr(torch, "musa", None) is not None and torch.musa.is_available():
         torch.cuda.empty_cache()
-        torch.cuda.synchronize()
+        (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
 
 
 class DummyQNN(nn.Module):
@@ -142,7 +142,7 @@ def run_qiskit(n_qubits, n_samples, encoding_method: str = "amplitude"):
     model = DummyQNN(n_qubits).cuda()
     backend = AerSimulator(method="statevector")
 
-    torch.cuda.synchronize()
+    (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
     start_time = time.perf_counter()
 
     # IO
@@ -186,12 +186,12 @@ def run_qiskit(n_qubits, n_samples, encoding_method: str = "amplitude"):
 
         # Transfer to GPU
         gpu_tensor = torch.tensor(
-            np.array(batch_states), device="cuda", dtype=torch.complex64
+            np.array(batch_states), device="musa", dtype=torch.complex64
         )
         all_qiskit_states.append(gpu_tensor)
         _ = model(gpu_tensor.abs())
 
-    torch.cuda.synchronize()
+    (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
     total_time = time.perf_counter() - start_time
     print(f"\n  Total Time: {total_time:.4f} s")
 
@@ -237,7 +237,7 @@ def run_pennylane(n_qubits, n_samples, encoding_method: str = "amplitude"):
 
     model = DummyQNN(n_qubits).cuda()
 
-    torch.cuda.synchronize()
+    (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
     start_time = time.perf_counter()
 
     # IO
@@ -282,10 +282,10 @@ def run_pennylane(n_qubits, n_samples, encoding_method: str = "amplitude"):
         all_pl_states.append(state_cpu)
 
         # Transfer to GPU
-        state_gpu = state_cpu.to("cuda", dtype=torch.float32)
+        state_gpu = state_cpu.to("musa", dtype=torch.float32)
         _ = model(state_gpu.abs())
 
-    torch.cuda.synchronize()
+    (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
     total_time = time.perf_counter() - start_time
     print(f"  Total Time: {total_time:.4f} s")
 
@@ -310,7 +310,7 @@ def run_mahout_parquet(engine, n_qubits, n_samples, encoding_method: str = "ampl
     print("\n[Mahout-Parquet] Full Pipeline (Parquet -> GPU)...")
     model = DummyQNN(n_qubits).cuda()
 
-    torch.cuda.synchronize()
+    (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
     start_time = time.perf_counter()
 
     # Direct Parquet to GPU pipeline
@@ -342,7 +342,7 @@ def run_mahout_parquet(engine, n_qubits, n_samples, encoding_method: str = "ampl
         batch = gpu_all_data[i : i + BATCH_SIZE]
         _ = model(batch)
 
-    torch.cuda.synchronize()
+    (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
     total_time = time.perf_counter() - start_time
     print(f"  Total Time: {total_time:.4f} s")
 
@@ -362,7 +362,7 @@ def run_mahout_arrow(engine, n_qubits, n_samples, encoding_method: str = "amplit
     print("\n[Mahout-Arrow] Full Pipeline (Arrow IPC -> GPU)...")
     model = DummyQNN(n_qubits).cuda()
 
-    torch.cuda.synchronize()
+    (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
     start_time = time.perf_counter()
 
     arrow_encode_start = time.perf_counter()
@@ -390,7 +390,7 @@ def run_mahout_arrow(engine, n_qubits, n_samples, encoding_method: str = "amplit
         batch = gpu_all_data[i : i + BATCH_SIZE]
         _ = model(batch)
 
-    torch.cuda.synchronize()
+    (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
     total_time = time.perf_counter() - start_time
     print(f"  Total Time: {total_time:.4f} s")
 

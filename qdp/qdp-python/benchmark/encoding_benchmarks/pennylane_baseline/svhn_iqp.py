@@ -348,7 +348,7 @@ def _run_training_gpu(
 ) -> dict[str, Any]:
     """GPU path: lightning.gpu + torch + adjoint + PyTorch optimizer."""
     wires = list(range(n_qubits))
-    device = torch.device(f"cuda:{device_id}")
+    device = torch.device(f"musa:{device_id}")
     dtype = torch.float64
 
     feats_train = torch.tensor(X_train, dtype=dtype, device=device)
@@ -451,7 +451,7 @@ def _run_training_gpu(
         "samples_per_sec": (steps_done * batch_size) / train_sec
         if train_sec > 0
         else 0.0,
-        "qml_device": "cuda",
+        "qml_device": "musa",
     }
 
 
@@ -534,7 +534,7 @@ def main() -> None:
 
     n_qubits = args.n_qubits
 
-    if args.backend == "gpu" and not torch.cuda.is_available():
+    if args.backend == "gpu" and not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         raise SystemExit("CUDA is required for --backend gpu.")
 
     print("SVHN IQP variational classifier — PennyLane baseline (2-class)")

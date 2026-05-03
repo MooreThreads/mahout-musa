@@ -87,7 +87,7 @@ def run_mahout_numpy(
         return 0.0, 0.0, 0.0
 
     # Measure file I/O + encoding together
-    torch.cuda.synchronize()
+    (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
     start_total = time.perf_counter()
 
     try:
@@ -98,7 +98,7 @@ def run_mahout_numpy(
         # Small computation to ensure GPU has processed the data
         _ = tensor.abs().sum()
 
-        torch.cuda.synchronize()
+        (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
         duration_total = time.perf_counter() - start_total
 
         throughput = num_samples / duration_total if duration_total > 0 else 0.0
@@ -131,7 +131,7 @@ def run_pennylane_numpy(num_qubits: int, num_samples: int, npy_path: str):
         )
         return qml.state()
 
-    torch.cuda.synchronize()
+    (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
     start_total = time.perf_counter()
 
     try:
@@ -146,10 +146,10 @@ def run_pennylane_numpy(num_qubits: int, num_samples: int, npy_path: str):
             states.append(state)
 
         # Move to GPU
-        states_gpu = torch.stack(states).to("cuda", dtype=torch.complex64)
+        states_gpu = torch.stack(states).to("musa", dtype=torch.complex64)
         _ = states_gpu.abs().sum()
 
-        torch.cuda.synchronize()
+        (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
         duration_total = time.perf_counter() - start_total
 
         throughput = num_samples / duration_total if duration_total > 0 else 0.0

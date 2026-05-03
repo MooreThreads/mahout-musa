@@ -1,21 +1,3 @@
-//
-// Licensed to the Apache Software Foundation (ASF) under one or more
-// contributor license agreements.  See the NOTICE file distributed with
-// this work for additional information regarding copyright ownership.
-// The ASF licenses this file to You under the Apache License, Version 2.0
-// (the "License"); you may not use this file except in compliance with
-// the License.  You may obtain a copy of the License at
-//
-//    http://www.apache.org/licenses/LICENSE-2.0
-//
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
-
-//! Centralized CUDA Runtime API FFI declarations.
-
 use std::ffi::c_void;
 
 pub(crate) const CUDA_MEMCPY_HOST_TO_DEVICE: u32 = 1;
@@ -37,25 +19,27 @@ pub(crate) struct CudaPointerAttributes {
     pub allocation_flags: u32,
 }
 
-// CUDA error codes
 pub(crate) const CUDA_SUCCESS: i32 = 0;
-// Note: CUDA_ERROR_NOT_READY may be used in future optimizations for non-blocking event checks
-// Reference: https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html#group__CUDART__TYPES_1g3f51e3575c2178246db0a94a430e0028
 #[allow(dead_code)]
 pub(crate) const CUDA_ERROR_NOT_READY: i32 = 34;
 
 unsafe extern "C" {
+    #[link_name = "musaHostAlloc"]
     pub(crate) fn cudaHostAlloc(pHost: *mut *mut c_void, size: usize, flags: u32) -> i32;
+    #[link_name = "musaFreeHost"]
     pub(crate) fn cudaFreeHost(ptr: *mut c_void) -> i32;
 
     #[allow(dead_code)]
+    #[link_name = "musaPointerGetAttributes"]
     pub(crate) fn cudaPointerGetAttributes(
         attributes: *mut CudaPointerAttributes,
         ptr: *const c_void,
     ) -> i32;
 
+    #[link_name = "musaMemGetInfo"]
     pub(crate) fn cudaMemGetInfo(free: *mut usize, total: *mut usize) -> i32;
 
+    #[link_name = "musaMemcpyAsync"]
     pub(crate) fn cudaMemcpyAsync(
         dst: *mut c_void,
         src: *const c_void,
@@ -64,12 +48,18 @@ unsafe extern "C" {
         stream: *mut c_void,
     ) -> i32;
 
+    #[link_name = "musaEventCreateWithFlags"]
     pub(crate) fn cudaEventCreateWithFlags(event: *mut *mut c_void, flags: u32) -> i32;
+    #[link_name = "musaEventRecord"]
     pub(crate) fn cudaEventRecord(event: *mut c_void, stream: *mut c_void) -> i32;
+    #[link_name = "musaEventDestroy"]
     pub(crate) fn cudaEventDestroy(event: *mut c_void) -> i32;
+    #[link_name = "musaStreamWaitEvent"]
     pub(crate) fn cudaStreamWaitEvent(stream: *mut c_void, event: *mut c_void, flags: u32) -> i32;
+    #[link_name = "musaStreamSynchronize"]
     pub(crate) fn cudaStreamSynchronize(stream: *mut c_void) -> i32;
 
+    #[link_name = "musaMemsetAsync"]
     pub(crate) fn cudaMemsetAsync(
         devPtr: *mut c_void,
         value: i32,
@@ -77,25 +67,13 @@ unsafe extern "C" {
         stream: *mut c_void,
     ) -> i32;
 
-    /// Non-blocking event query
-    ///
-    /// Returns CUDA_SUCCESS if the event has completed, CUDA_ERROR_NOT_READY if not.
-    /// Reference: https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__EVENT.html
-    ///
-    /// Note: May be used in future optimizations for non-blocking event checks to reduce
-    /// synchronization overhead in pipeline operations.
     #[allow(dead_code)]
+    #[link_name = "musaEventQuery"]
     pub(crate) fn cudaEventQuery(event: *mut c_void) -> i32;
 
-    /// Blocking event synchronization
-    ///
-    /// Waits until the completion of all work currently captured in the event.
-    /// Reference: https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__EVENT.html
+    #[link_name = "musaEventSynchronize"]
     pub(crate) fn cudaEventSynchronize(event: *mut c_void) -> i32;
 
-    /// Calculate elapsed time between two events (in milliseconds)
-    ///
-    /// Both events must have been created with CUDA_EVENT_DEFAULT flag.
-    /// Reference: https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__EVENT.html
+    #[link_name = "musaEventElapsedTime"]
     pub(crate) fn cudaEventElapsedTime(ms: *mut f32, start: *mut c_void, end: *mut c_void) -> i32;
 }

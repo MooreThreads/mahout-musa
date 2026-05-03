@@ -114,7 +114,7 @@ pub enum DLDeviceType {
     kDLCPU = 1,
     kDLCUDA = 2,
     kDLROCM = 10,
-    // Other types omitted
+    kDLMUSA = 12,
 }
 
 #[repr(C)]
@@ -293,7 +293,7 @@ impl GpuStateVector {
             data: self.ptr_void(),
             device: DLDevice {
                 device_type: match self.device_type {
-                    GpuDeviceType::Cuda => DLDeviceType::kDLCUDA,
+                    GpuDeviceType::Cuda => DLDeviceType::kDLMUSA,
                     GpuDeviceType::Rocm => DLDeviceType::kDLROCM,
                 },
                 device_id: self.device_id as c_int,

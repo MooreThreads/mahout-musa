@@ -60,7 +60,7 @@ def main() -> int:
         raise SystemExit("Triton AMD backend unavailable.")
 
     dtype = torch.float32 if args.precision == "float32" else torch.float64
-    device = f"cuda:{args.device_id}"
+    device = f"musa:{args.device_id}"
     engine = TritonAmdEngine(device_id=args.device_id, precision=args.precision)
     data = _build_input(
         args.batch_size,
@@ -72,12 +72,12 @@ def main() -> int:
 
     for _ in range(5):
         engine.encode(data, args.num_qubits, args.encoding)
-    torch.cuda.synchronize()
+    (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
 
     start = time.perf_counter()
     for _ in range(args.iters):
         engine.encode(data, args.num_qubits, args.encoding)
-    torch.cuda.synchronize()
+    (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
     duration = time.perf_counter() - start
 
     total_vectors = args.batch_size * args.iters

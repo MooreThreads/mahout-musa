@@ -84,7 +84,7 @@ class TritonAmdEngine:
             )
 
     def _device(self) -> str:
-        return f"cuda:{self.device_id}"
+        return f"musa:{self.device_id}"
 
     def _require_torch(self) -> Any:
         if torch_mod is None:

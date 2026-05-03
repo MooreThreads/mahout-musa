@@ -16,7 +16,7 @@
 
 // Shared validation CUDA kernels.
 
-#include <cuda_runtime.h>
+#include <musa_runtime.h>
 #include <math.h>
 #include "kernel_config.h"
 
@@ -45,19 +45,19 @@ int launch_check_finite_batch_f32(
     const float* input_batch_d,
     size_t total_values,
     int* has_non_finite_d,
-    cudaStream_t stream
+    musaStream_t stream
 ) {
     if (total_values == 0 || has_non_finite_d == nullptr) {
-        return cudaErrorInvalidValue;
+        return musaErrorInvalidValue;
     }
 
-    cudaError_t memset_status = cudaMemsetAsync(
+    musaError_t memset_status = musaMemsetAsync(
         has_non_finite_d,
         0,
         sizeof(int),
         stream
     );
-    if (memset_status != cudaSuccess) {
+    if (memset_status != musaSuccess) {
         return memset_status;
     }
 
@@ -76,7 +76,7 @@ int launch_check_finite_batch_f32(
         has_non_finite_d
     );
 
-    return (int)cudaGetLastError();
+    return (int)musaGetLastError();
 }
 
 } // extern "C"

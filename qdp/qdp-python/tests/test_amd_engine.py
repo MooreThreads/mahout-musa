@@ -21,7 +21,7 @@ _qdp = pytest.importorskip("_qdp")
 
 
 def _rocm_available() -> bool:
-    return bool(getattr(torch.version, "hip", None)) and torch.cuda.is_available()
+    return bool(getattr(torch.version, "hip", None)) and torch.musa.is_available()
 
 
 @pytest.mark.skipif(
@@ -30,7 +30,7 @@ def _rocm_available() -> bool:
 @pytest.mark.skipif(not _rocm_available(), reason="ROCm runtime not available")
 def test_amd_engine_amplitude_shape_and_dtype() -> None:
     engine = _qdp.AmdQdpEngine(0, precision="float32")
-    x = torch.randn(2, 4, device="cuda", dtype=torch.float32)
+    x = torch.randn(2, 4, device="musa", dtype=torch.float32)
     qt = engine.encode(x, 2, "amplitude")
     out = torch.from_dlpack(qt)
     assert out.shape == (2, 4)
@@ -43,7 +43,7 @@ def test_amd_engine_amplitude_shape_and_dtype() -> None:
 @pytest.mark.skipif(not _rocm_available(), reason="ROCm runtime not available")
 def test_amd_engine_basis_shape_and_values() -> None:
     engine = _qdp.AmdQdpEngine(0, precision="float64")
-    idx = torch.tensor([0, 3], device="cuda", dtype=torch.int64)
+    idx = torch.tensor([0, 3], device="musa", dtype=torch.int64)
     qt = engine.encode(idx, 2, "basis")
     out = torch.from_dlpack(qt)
     assert out.shape == (2, 4)

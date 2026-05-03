@@ -26,8 +26,8 @@
 // Circuit: H⊗N layer followed by P(x_k) per qubit.
 // Depth: 2.  Input x_k ∈ (0, 2π] recommended to avoid aliasing.
 
-#include <cuda_runtime.h>
-#include <cuComplex.h>
+#include <musa_runtime.h>
+#include <muComplex.h>
 #include <math.h>
 #include "kernel_config.h"
 
@@ -44,7 +44,7 @@ __device__ __forceinline__ double phase_norm(unsigned int num_qubits) {
 
 __global__ void phase_encode_kernel(
     const double* __restrict__ phases,
-    cuDoubleComplex* __restrict__ state,
+    muDoubleComplex* __restrict__ state,
     size_t state_len,
     unsigned int num_qubits
 ) {
@@ -63,12 +63,12 @@ __global__ void phase_encode_kernel(
     double re, im;
     sincos(phi, &im, &re);   // re = cos(φ), im = sin(φ)
 
-    state[idx] = make_cuDoubleComplex(norm * re, norm * im);
+    state[idx] = make_muDoubleComplex(norm * re, norm * im);
 }
 
 __global__ void phase_encode_batch_kernel(
     const double* __restrict__ phases_batch,
-    cuDoubleComplex* __restrict__ state_batch,
+    muDoubleComplex* __restrict__ state_batch,
     size_t num_samples,
     size_t state_len,
     unsigned int num_qubits
@@ -95,7 +95,7 @@ __global__ void phase_encode_batch_kernel(
         double re, im;
         sincos(phi, &im, &re);
 
-        state_batch[global_idx] = make_cuDoubleComplex(norm * re, norm * im);
+        state_batch[global_idx] = make_muDoubleComplex(norm * re, norm * im);
     }
 }
 
@@ -115,19 +115,19 @@ extern "C" {
 /// * stream    - CUDA stream for async execution (nullptr = default stream)
 ///
 /// # Returns
-/// CUDA error code (0 = cudaSuccess)
+/// CUDA error code (0 = musaSuccess)
 int launch_phase_encode(
     const double* phases_d,
     void* state_d,
     size_t state_len,
     unsigned int num_qubits,
-    cudaStream_t stream
+    musaStream_t stream
 ) {
     if (state_len == 0 || num_qubits == 0) {
-        return cudaErrorInvalidValue;
+        return musaErrorInvalidValue;
     }
 
-    cuDoubleComplex* state_complex_d = static_cast<cuDoubleComplex*>(state_d);
+    muDoubleComplex* state_complex_d = static_cast<muDoubleComplex*>(state_d);
 
     const int blockSize = DEFAULT_BLOCK_SIZE;
     const int gridSize = (state_len + blockSize - 1) / blockSize;
@@ -139,7 +139,7 @@ int launch_phase_encode(
         num_qubits
     );
 
-    return (int)cudaGetLastError();
+    return (int)musaGetLastError();
 }
 
 /// Launch batch phase encoding kernel
@@ -153,20 +153,20 @@ int launch_phase_encode(
 /// * stream         - CUDA stream for async execution
 ///
 /// # Returns
-/// CUDA error code (0 = cudaSuccess)
+/// CUDA error code (0 = musaSuccess)
 int launch_phase_encode_batch(
     const double* phases_batch_d,
     void* state_batch_d,
     size_t num_samples,
     size_t state_len,
     unsigned int num_qubits,
-    cudaStream_t stream
+    musaStream_t stream
 ) {
     if (num_samples == 0 || state_len == 0 || num_qubits == 0) {
-        return cudaErrorInvalidValue;
+        return musaErrorInvalidValue;
     }
 
-    cuDoubleComplex* state_complex_d = static_cast<cuDoubleComplex*>(state_batch_d);
+    muDoubleComplex* state_complex_d = static_cast<muDoubleComplex*>(state_batch_d);
 
     const int blockSize = DEFAULT_BLOCK_SIZE;
     const size_t total_elements = num_samples * state_len;
@@ -182,7 +182,7 @@ int launch_phase_encode_batch(
         num_qubits
     );
 
-    return (int)cudaGetLastError();
+    return (int)musaGetLastError();
 }
 
 } // extern "C"

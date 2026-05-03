@@ -98,13 +98,13 @@ def get_gpu_info() -> tuple[str, str, str]:
     try:
         import torch
 
-        if torch.cuda.is_available():
+        if getattr(torch, "musa", None) is not None and torch.musa.is_available():
             gpu = torch.cuda.get_device_name(0) or "unknown"
-            cuda = getattr(torch.version, "cuda", None) or "unknown"
-        # Driver from nvidia-smi if available
+            cuda = getattr(torch.version, "musa", None) or "unknown"
+        # Driver from musa-smi if available
         r = subprocess.run(
             [
-                "nvidia-smi",
+                "musa-smi",
                 "--query-gpu=name,driver_version",
                 "--format=csv,noheader",
             ],

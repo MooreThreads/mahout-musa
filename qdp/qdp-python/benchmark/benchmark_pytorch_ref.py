@@ -121,15 +121,15 @@ def run_pytorch(
     # Warmup.
     for b in range(warmup_batches):
         encode(all_batches[b], num_qubits, encoding_method, device=device)
-    if device.startswith("cuda"):
-        torch.cuda.synchronize()
+    if device.startswith("musa"):
+        (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
 
     # Timed run.
     start = time.perf_counter()
     for b in range(warmup_batches, len(all_batches)):
         encode(all_batches[b], num_qubits, encoding_method, device=device)
-    if device.startswith("cuda"):
-        torch.cuda.synchronize()
+    if device.startswith("musa"):
+        (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
     duration = time.perf_counter() - start
 
     total_vectors = total_batches * batch_size
@@ -174,7 +174,7 @@ def run_mahout_encode_only(
     from _qdp import QdpEngine
 
     engine = QdpEngine(device_id)
-    device = f"cuda:{device_id}"
+    device = f"musa:{device_id}"
     dim = _sample_dim(encoding_method, num_qubits)
     all_batches = _generate_batches(
         warmup_batches + total_batches,
@@ -192,14 +192,14 @@ def run_mahout_encode_only(
     for b in range(warmup_batches):
         qt = engine.encode(all_batches[b], num_qubits, encoding_method)
         _ = torch.utils.dlpack.from_dlpack(qt)
-    torch.cuda.synchronize()
+    (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
 
     # Timed run.
     start = time.perf_counter()
     for b in range(warmup_batches, len(all_batches)):
         qt = engine.encode(all_batches[b], num_qubits, encoding_method)
         _ = torch.utils.dlpack.from_dlpack(qt)
-    torch.cuda.synchronize()
+    (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
     duration = time.perf_counter() - start
 
     total_vectors = total_batches * batch_size
@@ -229,8 +229,8 @@ def run_pytorch_end_to_end(
             device=device,
         )
         encode(t, num_qubits, encoding_method, device=device)
-    if device.startswith("cuda"):
-        torch.cuda.synchronize()
+    if device.startswith("musa"):
+        (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
 
     # Timed run: data gen + transfer + encode.
     start = time.perf_counter()
@@ -247,8 +247,8 @@ def run_pytorch_end_to_end(
             device=device,
         )
         encode(t, num_qubits, encoding_method, device=device)
-    if device.startswith("cuda"):
-        torch.cuda.synchronize()
+    if device.startswith("musa"):
+        (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
     duration = time.perf_counter() - start
 
     total_vectors = total_batches * batch_size
@@ -323,7 +323,7 @@ def main() -> None:
                         device="cpu",
                     )
                 elif fw == "pytorch-gpu":
-                    if not torch.cuda.is_available():
+                    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
                         print(f"  {fw:20s}  SKIPPED (no CUDA)")
                         break
                     pytorch_fn = (
@@ -335,10 +335,10 @@ def main() -> None:
                         batch_size=args.batch_size,
                         encoding_method=enc,
                         warmup_batches=args.warmup,
-                        device=f"cuda:{args.device_id}",
+                        device=f"musa:{args.device_id}",
                     )
                 elif fw == "mahout":
-                    if not torch.cuda.is_available():
+                    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
                         print(f"  {fw:20s}  SKIPPED (no CUDA)")
                         break
                     if mode == "encode-only":

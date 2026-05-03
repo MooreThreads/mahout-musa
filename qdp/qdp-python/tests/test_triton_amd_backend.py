@@ -69,7 +69,7 @@ def _torch_basis_ref(idx: torch.Tensor, num_qubits: int) -> torch.Tensor:
 @pytest.mark.rocm
 def test_triton_amd_amplitude_parity() -> None:
     engine = TritonAmdEngine(device_id=0, precision="float32")
-    x = torch.randn(4, 8, device="cuda", dtype=torch.float32)
+    x = torch.randn(4, 8, device="musa", dtype=torch.float32)
     got = _as_torch(engine.encode(x, 3, "amplitude"))
     ref = _torch_amplitude_ref(x)
     assert got.shape == ref.shape
@@ -84,7 +84,7 @@ def test_triton_amd_amplitude_parity() -> None:
 def test_triton_amd_amplitude_pad_parity() -> None:
     """Sample sizes < 2**num_qubits zero-pad to the state length, matching the CUDA path."""
     engine = TritonAmdEngine(device_id=0, precision="float32")
-    x = torch.randn(4, 6, device="cuda", dtype=torch.float32)
+    x = torch.randn(4, 6, device="musa", dtype=torch.float32)
     got = _as_torch(engine.encode(x, 3, "amplitude"))
     assert got.shape == (4, 8)
     assert got.dtype == torch.complex64
@@ -101,7 +101,7 @@ def test_triton_amd_amplitude_pad_parity() -> None:
 def test_triton_amd_amplitude_oversize_rejected() -> None:
     """Sample sizes > 2**num_qubits remain a hard error (matches CUDA contract)."""
     engine = TritonAmdEngine(device_id=0, precision="float32")
-    x = torch.randn(2, 9, device="cuda", dtype=torch.float32)
+    x = torch.randn(2, 9, device="musa", dtype=torch.float32)
     with pytest.raises(ValueError, match="<= 8"):
         engine.encode(x, 3, "amplitude")
 
@@ -112,7 +112,7 @@ def test_triton_amd_amplitude_oversize_rejected() -> None:
 @pytest.mark.rocm
 def test_triton_amd_angle_parity() -> None:
     engine = TritonAmdEngine(device_id=0, precision="float32")
-    angles = torch.randn(3, 5, device="cuda", dtype=torch.float32)
+    angles = torch.randn(3, 5, device="musa", dtype=torch.float32)
     got = _as_torch(engine.encode(angles, 5, "angle"))
     ref = _torch_angle_ref(angles, 5)
     assert got.shape == ref.shape
@@ -125,7 +125,7 @@ def test_triton_amd_angle_parity() -> None:
 @pytest.mark.rocm
 def test_triton_amd_basis_parity() -> None:
     engine = TritonAmdEngine(device_id=0, precision="float32")
-    idx = torch.tensor([0, 3, 7], device="cuda", dtype=torch.int64)
+    idx = torch.tensor([0, 3, 7], device="musa", dtype=torch.int64)
     got = _as_torch(engine.encode(idx, 3, "basis"))
     ref = _torch_basis_ref(idx, 3)
     assert got.shape == ref.shape
@@ -138,7 +138,7 @@ def test_triton_amd_basis_parity() -> None:
 @pytest.mark.rocm
 def test_triton_amd_angle_float64_precision_contract() -> None:
     engine = TritonAmdEngine(device_id=0, precision="float64")
-    angles = torch.randn(2, 4, device="cuda", dtype=torch.float64)
+    angles = torch.randn(2, 4, device="musa", dtype=torch.float64)
     got = _as_torch(engine.encode(angles, 4, "angle"))
     ref = _torch_angle_ref(angles.to(torch.float64), 4).to(torch.complex128)
     assert got.dtype == torch.complex128
@@ -146,7 +146,7 @@ def test_triton_amd_angle_float64_precision_contract() -> None:
 
 
 @pytest.mark.skipif(
-    not torch.cuda.is_available() or getattr(torch.version, "cuda", None) is None,
+    not torch.musa.is_available() or getattr(torch.version, "musa", None) is None,
     reason="NVIDIA CUDA reference not available",
 )
 @pytest.mark.rocm
@@ -157,7 +157,7 @@ def test_triton_amd_cuda_reference_optional() -> None:
 
     engine_triton = TritonAmdEngine(device_id=0, precision="float32")
     engine_cuda = _qdp.QdpEngine(0, precision="float32")
-    x = torch.randn(2, 4, device="cuda", dtype=torch.float32)
+    x = torch.randn(2, 4, device="musa", dtype=torch.float32)
     got = _as_torch(engine_triton.encode(x, 2, "amplitude"))
     ref = torch.from_dlpack(engine_cuda.encode(x, 2, "amplitude"))
     assert torch.allclose(got, ref, atol=1e-4, rtol=1e-4)
@@ -169,7 +169,7 @@ def test_triton_amd_cuda_reference_optional() -> None:
 @pytest.mark.rocm
 def test_triton_amd_direct_engine_returns_dlpack_contract() -> None:
     engine = TritonAmdEngine(device_id=0, precision="float32")
-    x = torch.randn(2, 4, device="cuda", dtype=torch.float32)
+    x = torch.randn(2, 4, device="musa", dtype=torch.float32)
     qt = engine.encode(x, 2, "amplitude")
     assert hasattr(qt, "__dlpack__")
     out = torch.from_dlpack(qt)
@@ -182,7 +182,7 @@ def test_triton_amd_direct_engine_returns_dlpack_contract() -> None:
 @pytest.mark.rocm
 def test_unified_router_contract_returns_torch_tensor() -> None:
     router = QdpEngine(backend="amd", device_id=0, precision="float32")
-    x = torch.randn(2, 4, device="cuda", dtype=torch.float32)
+    x = torch.randn(2, 4, device="musa", dtype=torch.float32)
     qt = router.encode(x, 2, "amplitude")
     assert isinstance(qt, torch.Tensor)
     assert qt.shape == (2, 4)

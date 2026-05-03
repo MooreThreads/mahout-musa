@@ -20,8 +20,8 @@
 // For index i with n qubits: state[i] = 1.0, all others = 0.0
 // Example: index=3 with 3 qubits → |011⟩ (state[3] = 1.0)
 
-#include <cuda_runtime.h>
-#include <cuComplex.h>
+#include <musa_runtime.h>
+#include <muComplex.h>
 #include "kernel_config.h"
 
 /// Single sample basis encoding kernel
@@ -29,16 +29,16 @@
 /// Sets state[basis_index] = 1.0 + 0.0i, all others = 0.0 + 0.0i
 __global__ void basis_encode_kernel(
     size_t basis_index,
-    cuDoubleComplex* __restrict__ state,
+    muDoubleComplex* __restrict__ state,
     size_t state_len
 ) {
     size_t idx = blockIdx.x * blockDim.x + threadIdx.x;
     if (idx >= state_len) return;
 
     if (idx == basis_index) {
-        state[idx] = make_cuDoubleComplex(1.0, 0.0);
+        state[idx] = make_muDoubleComplex(1.0, 0.0);
     } else {
-        state[idx] = make_cuDoubleComplex(0.0, 0.0);
+        state[idx] = make_muDoubleComplex(0.0, 0.0);
     }
 }
 
@@ -50,7 +50,7 @@ __global__ void basis_encode_kernel(
 /// - state_batch: [sample0_state | sample1_state | ... | sampleN_state]
 __global__ void basis_encode_batch_kernel(
     const size_t* __restrict__ basis_indices,
-    cuDoubleComplex* __restrict__ state_batch,
+    muDoubleComplex* __restrict__ state_batch,
     size_t num_samples,
     size_t state_len,
     unsigned int num_qubits
@@ -73,9 +73,9 @@ __global__ void basis_encode_batch_kernel(
 
         // Set amplitude: 1.0 at basis_index, 0.0 elsewhere
         if (element_idx == basis_index) {
-            state_batch[global_idx] = make_cuDoubleComplex(1.0, 0.0);
+            state_batch[global_idx] = make_muDoubleComplex(1.0, 0.0);
         } else {
-            state_batch[global_idx] = make_cuDoubleComplex(0.0, 0.0);
+            state_batch[global_idx] = make_muDoubleComplex(0.0, 0.0);
         }
     }
 }
@@ -91,22 +91,22 @@ extern "C" {
 /// * stream - CUDA stream for async execution (nullptr = default stream)
 ///
 /// # Returns
-/// CUDA error code (0 = cudaSuccess)
+/// CUDA error code (0 = musaSuccess)
 int launch_basis_encode(
     size_t basis_index,
     void* state_d,
     size_t state_len,
-    cudaStream_t stream
+    musaStream_t stream
 ) {
     if (state_len == 0) {
-        return cudaErrorInvalidValue;
+        return musaErrorInvalidValue;
     }
 
     if (basis_index >= state_len) {
-        return cudaErrorInvalidValue;
+        return musaErrorInvalidValue;
     }
 
-    cuDoubleComplex* state_complex_d = static_cast<cuDoubleComplex*>(state_d);
+    muDoubleComplex* state_complex_d = static_cast<muDoubleComplex*>(state_d);
 
     const int blockSize = DEFAULT_BLOCK_SIZE;
     const int gridSize = (state_len + blockSize - 1) / blockSize;
@@ -117,7 +117,7 @@ int launch_basis_encode(
         state_len
     );
 
-    return (int)cudaGetLastError();
+    return (int)musaGetLastError();
 }
 
 /// Launch batch basis encoding kernel
@@ -131,20 +131,20 @@ int launch_basis_encode(
 /// * stream - CUDA stream for async execution
 ///
 /// # Returns
-/// CUDA error code (0 = cudaSuccess)
+/// CUDA error code (0 = musaSuccess)
 int launch_basis_encode_batch(
     const size_t* basis_indices_d,
     void* state_batch_d,
     size_t num_samples,
     size_t state_len,
     unsigned int num_qubits,
-    cudaStream_t stream
+    musaStream_t stream
 ) {
     if (num_samples == 0 || state_len == 0) {
-        return cudaErrorInvalidValue;
+        return musaErrorInvalidValue;
     }
 
-    cuDoubleComplex* state_complex_d = static_cast<cuDoubleComplex*>(state_batch_d);
+    muDoubleComplex* state_complex_d = static_cast<muDoubleComplex*>(state_batch_d);
 
     const int blockSize = DEFAULT_BLOCK_SIZE;
     const size_t total_elements = num_samples * state_len;
@@ -160,7 +160,7 @@ int launch_basis_encode_batch(
         num_qubits
     );
 
-    return (int)cudaGetLastError();
+    return (int)musaGetLastError();
 }
 
 } // extern "C"

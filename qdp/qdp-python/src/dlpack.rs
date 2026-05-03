@@ -88,7 +88,7 @@ pub fn extract_dlpack_tensor(
             ));
         }
 
-        if dl_tensor.device.device_type != DLDeviceType::kDLCUDA
+        if dl_tensor.device.device_type != DLDeviceType::kDLMUSA
             && dl_tensor.device.device_type != DLDeviceType::kDLROCM
         {
             return Err(PyRuntimeError::new_err(

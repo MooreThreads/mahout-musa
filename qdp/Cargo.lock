@@ -647,15 +647,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "cudarc"
-version = "0.13.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "486c221362668c63a1636cfa51463b09574433b39029326cff40864b3ba12b6e"
-dependencies = [
- "libloading",
-]
-
-[[package]]
 name = "deranged"
 version = "0.5.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1405,16 +1396,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bcc35a38544a891a5f7c865aca548a982ccb3b8650a5b06d0fd33a10283c56fc"
 
 [[package]]
-name = "libloading"
-version = "0.8.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d7c4b02199fee7c5d21a5ae7d8cfa79a6ef5bb2fc834d6e9058e89c825efdc55"
-dependencies = [
- "cfg-if",
- "windows-link",
-]
-
-[[package]]
 name = "libm"
 version = "0.2.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1523,6 +1504,10 @@ name = "multimap"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1d87ecb2933e8aeadb3e3a02b828fed80a7528047e68b4f424523a0981a3a084"
+
+[[package]]
+name = "musarc"
+version = "0.1.0"
 
 [[package]]
 name = "ndarray"
@@ -2149,10 +2134,10 @@ dependencies = [
  "approx",
  "arrow",
  "bytes",
- "cudarc",
  "env_logger",
  "futures",
  "log",
+ "musarc",
  "ndarray 0.16.1",
  "ndarray-npy",
  "nvtx",
@@ -2173,8 +2158,7 @@ dependencies = [
 name = "qdp-kernels"
 version = "0.2.0"
 dependencies = [
- "cc",
- "cudarc",
+ "musarc",
 ]
 
 [[package]]

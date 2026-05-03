@@ -114,7 +114,7 @@ def encode_via_qdp(
     X_norm: np.ndarray,
     batch_size: int,  # kept for CLI symmetry; not used here
     device_id: int = 0,
-    qdp_backend: str = "cuda",
+    qdp_backend: str = "musa",
     data_dir: str | None = None,
     filename: str = "iris_4d.npy",
 ) -> torch.Tensor:
@@ -390,7 +390,7 @@ def _run_training_gpu(
         "samples_per_sec": (steps_done * batch_size) / train_sec
         if train_sec > 0
         else 0.0,
-        "qml_device": "cuda",
+        "qml_device": "musa",
     }
 
 
@@ -450,8 +450,8 @@ def main() -> None:
     )
     parser.add_argument(
         "--qdp-backend",
-        choices=("cuda", "amd"),
-        default="cuda",
+        choices=("musa", "amd"),
+        default="musa",
         help="QDP backend for direct state preparation (default: cuda)",
     )
     parser.add_argument(

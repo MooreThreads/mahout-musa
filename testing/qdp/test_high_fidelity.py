@@ -174,7 +174,7 @@ def test_memory_leak_quantitative(engine):
     iterations = 500
 
     _ = torch.from_dlpack(engine.encode(data, num_qubits, "amplitude"))
-    torch.cuda.synchronize()
+    (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
 
     start_mem = torch.cuda.memory_allocated()
     print(f"\nStart GPU Memory: {start_mem} bytes")
@@ -185,7 +185,7 @@ def test_memory_leak_quantitative(engine):
         del t
         del qtensor
 
-    torch.cuda.synchronize()
+    (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
     end_mem = torch.cuda.memory_allocated()
     print(f"End GPU Memory:   {end_mem} bytes")
 

@@ -131,7 +131,7 @@ def encode_via_qdp(
     num_qubits: int,
     batch_size: int = 10,  # kept for CLI symmetry; not used here
     device_id: int = 0,
-    qdp_backend: str = "cuda",
+    qdp_backend: str = "musa",
     data_dir: str | None = None,
     filename: str = "mnist_nd.npy",
 ) -> torch.Tensor:
@@ -178,7 +178,7 @@ def run_training(
     rng = np.random.default_rng(seed)
 
     wires = tuple(range(num_qubits))
-    qml_device_name = "cuda"
+    qml_device_name = "musa"
     try:
         dev_qml = qml.device("lightning.gpu", wires=num_qubits)
     except Exception:
@@ -335,8 +335,8 @@ def main() -> None:
     )
     parser.add_argument(
         "--qdp-backend",
-        choices=("cuda", "amd"),
-        default="cuda",
+        choices=("musa", "amd"),
+        default="musa",
         help="QDP backend for direct state preparation (default: cuda)",
     )
     parser.add_argument(

@@ -37,8 +37,8 @@ SEP = "-" * 70
 
 
 def sync_cuda() -> None:
-    if torch.cuda.is_available():
-        torch.cuda.synchronize()
+    if getattr(torch, "musa", None) is not None and torch.musa.is_available():
+        (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
 
 
 def run_mahout_pytorch(
@@ -144,7 +144,7 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         raise SystemExit("CUDA device not available; GPU is required.")
 
     total_vectors = args.batches * args.batch_size

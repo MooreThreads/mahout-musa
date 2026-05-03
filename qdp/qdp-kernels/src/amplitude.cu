@@ -16,8 +16,8 @@
 
 // Amplitude Encoding CUDA Kernel
 
-#include <cuda_runtime.h>
-#include <cuComplex.h>
+#include <musa_runtime.h>
+#include <muComplex.h>
 #include <vector_types.h>
 #include <math.h>
 #include <stdint.h>
@@ -25,7 +25,7 @@
 
 __global__ void amplitude_encode_kernel(
     const double* __restrict__ input,
-    cuDoubleComplex* __restrict__ state,
+    muDoubleComplex* __restrict__ state,
     size_t input_len,
     size_t state_len,
     double inv_norm
@@ -59,17 +59,17 @@ __global__ void amplitude_encode_kernel(
 
     // Write output:
     // Apply pre-calculated reciprocal (multiplication is faster than division)
-    state[state_idx_base]     = make_cuDoubleComplex(v1 * inv_norm, 0.0);
+    state[state_idx_base]     = make_muDoubleComplex(v1 * inv_norm, 0.0);
 
     // Check boundary for the second element (state_len is usually power of 2, but good to be safe)
     if (state_idx_base + 1 < state_len) {
-        state[state_idx_base + 1] = make_cuDoubleComplex(v2 * inv_norm, 0.0);
+        state[state_idx_base + 1] = make_muDoubleComplex(v2 * inv_norm, 0.0);
     }
 }
 
 __global__ void amplitude_encode_kernel_f32(
     const float* __restrict__ input,
-    cuComplex* __restrict__ state,
+    muComplex* __restrict__ state,
     size_t input_len,
     size_t state_len,
     float inv_norm
@@ -90,9 +90,9 @@ __global__ void amplitude_encode_kernel_f32(
         v1 = __ldg(input + state_idx_base);
     }
 
-    state[state_idx_base] = make_cuComplex(v1 * inv_norm, 0.0f);
+    state[state_idx_base] = make_muComplex(v1 * inv_norm, 0.0f);
     if (state_idx_base + 1 < state_len) {
-        state[state_idx_base + 1] = make_cuComplex(v2 * inv_norm, 0.0f);
+        state[state_idx_base + 1] = make_muComplex(v2 * inv_norm, 0.0f);
     }
 }
 
@@ -166,20 +166,20 @@ extern "C" {
 /// * stream - CUDA stream for async execution (nullptr = default stream)
 ///
 /// # Returns
-/// CUDA error code (0 = cudaSuccess)
+/// CUDA error code (0 = musaSuccess)
 int launch_amplitude_encode(
     const double* input_d,
     void* state_d,
     size_t input_len,
     size_t state_len,
     double inv_norm,
-    cudaStream_t stream
+    musaStream_t stream
 ) {
     if (inv_norm <= 0.0 || !isfinite(inv_norm)) {
-        return cudaErrorInvalidValue;
+        return musaErrorInvalidValue;
     }
 
-    cuDoubleComplex* state_complex_d = static_cast<cuDoubleComplex*>(state_d);
+    muDoubleComplex* state_complex_d = static_cast<muDoubleComplex*>(state_d);
 
     const int blockSize = DEFAULT_BLOCK_SIZE;
     // Halve the grid size because each thread now processes 2 elements
@@ -193,7 +193,7 @@ int launch_amplitude_encode(
         inv_norm // Pass reciprocal
     );
 
-    return (int)cudaGetLastError();
+    return (int)musaGetLastError();
 }
 
 /// Launch amplitude encoding kernel for float32
@@ -203,13 +203,13 @@ int launch_amplitude_encode_f32(
     size_t input_len,
     size_t state_len,
     float inv_norm,
-    cudaStream_t stream
+    musaStream_t stream
 ) {
     if (inv_norm <= 0.0f || !isfinite(inv_norm)) {
-        return cudaErrorInvalidValue;
+        return musaErrorInvalidValue;
     }
 
-    cuComplex* state_complex_d = static_cast<cuComplex*>(state_d);
+    muComplex* state_complex_d = static_cast<muComplex*>(state_d);
 
     const int blockSize = DEFAULT_BLOCK_SIZE;
     const int gridSize = (state_len / 2 + blockSize - 1) / blockSize;
@@ -222,7 +222,7 @@ int launch_amplitude_encode_f32(
         inv_norm
     );
 
-    return (int)cudaGetLastError();
+    return (int)musaGetLastError();
 }
 
 /// Optimized batch amplitude encoding kernel
@@ -238,7 +238,7 @@ int launch_amplitude_encode_f32(
 /// 4. Scalar fallback for misaligned sample bases and odd tails
 __global__ void amplitude_encode_batch_kernel(
     const double* __restrict__ input_batch,
-    cuDoubleComplex* __restrict__ state_batch,
+    muDoubleComplex* __restrict__ state_batch,
     const double* __restrict__ inv_norms,
     size_t num_samples,
     size_t input_len,
@@ -287,8 +287,8 @@ __global__ void amplitude_encode_batch_kernel(
 
         // Normalize and write as complex numbers
         // Compiler will optimize multiplications
-        const cuDoubleComplex c1 = make_cuDoubleComplex(v1 * inv_norm, 0.0);
-        const cuDoubleComplex c2 = make_cuDoubleComplex(v2 * inv_norm, 0.0);
+        const muDoubleComplex c1 = make_muDoubleComplex(v1 * inv_norm, 0.0);
+        const muDoubleComplex c2 = make_muDoubleComplex(v2 * inv_norm, 0.0);
 
         // Write to global memory (coalesced within warp)
         state_batch[state_base + elem_offset] = c1;
@@ -311,7 +311,7 @@ __global__ void amplitude_encode_batch_kernel(
 /// 4. Minimized register pressure
 __global__ void amplitude_encode_batch_kernel_f32(
     const float* __restrict__ input_batch,
-    cuComplex* __restrict__ state_batch,
+    muComplex* __restrict__ state_batch,
     const float* __restrict__ inv_norms,
     size_t num_samples,
     size_t input_len,
@@ -358,8 +358,8 @@ __global__ void amplitude_encode_batch_kernel_f32(
         }
 
         // Normalize and write as complex numbers
-        const cuComplex c1 = make_cuComplex(v1 * inv_norm, 0.0f);
-        const cuComplex c2 = make_cuComplex(v2 * inv_norm, 0.0f);
+        const muComplex c1 = make_muComplex(v1 * inv_norm, 0.0f);
+        const muComplex c2 = make_muComplex(v2 * inv_norm, 0.0f);
 
         // Write to global memory (coalesced within warp)
         state_batch[state_base + elem_offset] = c1;
@@ -381,7 +381,7 @@ __global__ void amplitude_encode_batch_kernel_f32(
 /// * stream - CUDA stream for async execution
 ///
 /// # Returns
-/// CUDA error code (0 = cudaSuccess)
+/// CUDA error code (0 = musaSuccess)
 int launch_amplitude_encode_batch(
     const double* input_batch_d,
     void* state_batch_d,
@@ -389,13 +389,13 @@ int launch_amplitude_encode_batch(
     size_t num_samples,
     size_t input_len,
     size_t state_len,
-    cudaStream_t stream
+    musaStream_t stream
 ) {
     if (num_samples == 0 || state_len == 0) {
-        return cudaErrorInvalidValue;
+        return musaErrorInvalidValue;
     }
 
-    cuDoubleComplex* state_complex_d = static_cast<cuDoubleComplex*>(state_batch_d);
+    muDoubleComplex* state_complex_d = static_cast<muDoubleComplex*>(state_batch_d);
 
     // Optimal configuration for modern GPUs (SM 7.0+)
     // - Block size: DEFAULT_BLOCK_SIZE threads (8 warps, good occupancy)
@@ -418,7 +418,7 @@ int launch_amplitude_encode_batch(
         state_len
     );
 
-    return (int)cudaGetLastError();
+    return (int)musaGetLastError();
 }
 
 /// Launch optimized batch amplitude encoding kernel for float32 input/output.
@@ -429,13 +429,13 @@ int launch_amplitude_encode_batch_f32(
     size_t num_samples,
     size_t input_len,
     size_t state_len,
-    cudaStream_t stream
+    musaStream_t stream
 ) {
     if (num_samples == 0 || state_len == 0) {
-        return cudaErrorInvalidValue;
+        return musaErrorInvalidValue;
     }
 
-    cuComplex* state_complex_d = static_cast<cuComplex*>(state_batch_d);
+    muComplex* state_complex_d = static_cast<muComplex*>(state_batch_d);
 
     const int blockSize = DEFAULT_BLOCK_SIZE;
     const size_t total_work = num_samples * (state_len / 2);
@@ -452,7 +452,7 @@ int launch_amplitude_encode_batch_f32(
         state_len
     );
 
-    return (int)cudaGetLastError();
+    return (int)musaGetLastError();
 }
 
 /// Kernel: accumulate L2 norm using coalesced vectorized loads.
@@ -671,19 +671,19 @@ int launch_l2_norm(
     const double* input_d,
     size_t input_len,
     double* inv_norm_out_d,
-    cudaStream_t stream
+    musaStream_t stream
 ) {
     if (input_len == 0) {
-        return cudaErrorInvalidValue;
+        return musaErrorInvalidValue;
     }
 
-    cudaError_t memset_status = cudaMemsetAsync(
+    musaError_t memset_status = musaMemsetAsync(
         inv_norm_out_d,
         0,
         sizeof(double),
         stream
     );
-    if (memset_status != cudaSuccess) {
+    if (memset_status != musaSuccess) {
         return memset_status;
     }
 
@@ -706,7 +706,7 @@ int launch_l2_norm(
         1
     );
 
-    return (int)cudaGetLastError();
+    return (int)musaGetLastError();
 }
 
 /// Launch L2 norm reduction for a single vector (float32).
@@ -715,19 +715,19 @@ int launch_l2_norm_f32(
     const float* input_d,
     size_t input_len,
     float* inv_norm_out_d,
-    cudaStream_t stream
+    musaStream_t stream
 ) {
     if (input_len == 0) {
-        return cudaErrorInvalidValue;
+        return musaErrorInvalidValue;
     }
 
-    cudaError_t memset_status = cudaMemsetAsync(
+    musaError_t memset_status = musaMemsetAsync(
         inv_norm_out_d,
         0,
         sizeof(float),
         stream
     );
-    if (memset_status != cudaSuccess) {
+    if (memset_status != musaSuccess) {
         return memset_status;
     }
 
@@ -750,10 +750,10 @@ int launch_l2_norm_f32(
         1
     );
 
-    return (int)cudaGetLastError();
+    return (int)musaGetLastError();
 }
 
-/// Returns the current device's max grid dimension (X), fallback to CUDA_MAX_GRID_DIM_1D if error.
+/// Returns the current device's max grid dimension (X), fallback to MUSA_MAX_GRID_DIM_1D if error.
 static size_t get_max_grid_dim_1d(void) {
     static size_t cached_max_grid_dim_1d = 0;
     if (cached_max_grid_dim_1d != 0) {
@@ -761,22 +761,22 @@ static size_t get_max_grid_dim_1d(void) {
     }
 
     int device = -1;
-    // Fallback to CUDA_MAX_GRID_DIM_1D if error
-    if (cudaGetDevice(&device) != cudaSuccess || device < 0) {
-        cached_max_grid_dim_1d = CUDA_MAX_GRID_DIM_1D;
+    // Fallback to MUSA_MAX_GRID_DIM_1D if error
+    if (musaGetDevice(&device) != musaSuccess || device < 0) {
+        cached_max_grid_dim_1d = MUSA_MAX_GRID_DIM_1D;
         return cached_max_grid_dim_1d;
     }
 
     int max_x = 0;
-    cudaError_t err = cudaDeviceGetAttribute(
+    musaError_t err = musaDeviceGetAttribute(
         &max_x,
-        cudaDevAttrMaxGridDimX,
+        musaDevAttrMaxGridDimX,
         device
     );
 
-    // Fallback to CUDA_MAX_GRID_DIM_1D if error
-    if (err != cudaSuccess || max_x <= 0) {
-        cached_max_grid_dim_1d = CUDA_MAX_GRID_DIM_1D;
+    // Fallback to MUSA_MAX_GRID_DIM_1D if error
+    if (err != musaSuccess || max_x <= 0) {
+        cached_max_grid_dim_1d = MUSA_MAX_GRID_DIM_1D;
         return cached_max_grid_dim_1d;
     }
 
@@ -791,19 +791,19 @@ int launch_l2_norm_batch(
     size_t num_samples,
     size_t sample_len,
     double* inv_norms_out_d,
-    cudaStream_t stream
+    musaStream_t stream
 ) {
     if (num_samples == 0 || sample_len == 0) {
-        return cudaErrorInvalidValue;
+        return musaErrorInvalidValue;
     }
 
-    cudaError_t memset_status = cudaMemsetAsync(
+    musaError_t memset_status = musaMemsetAsync(
         inv_norms_out_d,
         0,
         num_samples * sizeof(double),
         stream
     );
-    if (memset_status != cudaSuccess) {
+    if (memset_status != musaSuccess) {
         return memset_status;
     }
 
@@ -812,7 +812,7 @@ int launch_l2_norm_batch(
     const size_t max_grid = get_max_grid_dim_1d();
 
     if (num_samples > max_grid) {
-        return cudaErrorInvalidValue;
+        return musaErrorInvalidValue;
     }
 
     size_t blocks_per_sample = (sample_len + elements_per_block - 1) / elements_per_block;
@@ -846,7 +846,7 @@ int launch_l2_norm_batch(
         num_samples
     );
 
-    return (int)cudaGetLastError();
+    return (int)musaGetLastError();
 }
 
 /// Launch L2 norm reduction for a batch of vectors (float32).
@@ -856,19 +856,19 @@ int launch_l2_norm_batch_f32(
     size_t num_samples,
     size_t sample_len,
     float* inv_norms_out_d,
-    cudaStream_t stream
+    musaStream_t stream
 ) {
     if (num_samples == 0 || sample_len == 0) {
-        return cudaErrorInvalidValue;
+        return musaErrorInvalidValue;
     }
 
-    cudaError_t memset_status = cudaMemsetAsync(
+    musaError_t memset_status = musaMemsetAsync(
         inv_norms_out_d,
         0,
         num_samples * sizeof(float),
         stream
     );
-    if (memset_status != cudaSuccess) {
+    if (memset_status != musaSuccess) {
         return memset_status;
     }
 
@@ -876,7 +876,7 @@ int launch_l2_norm_batch_f32(
     const size_t elements_per_block = blockSize * 2; // float2 per thread
     const size_t max_grid = get_max_grid_dim_1d();
     if (num_samples > max_grid) {
-        return cudaErrorInvalidValue;
+        return musaErrorInvalidValue;
     }
 
     size_t blocks_per_sample = (sample_len + elements_per_block - 1) / elements_per_block;
@@ -910,31 +910,31 @@ int launch_l2_norm_batch_f32(
         num_samples
     );
 
-    return (int)cudaGetLastError();
+    return (int)musaGetLastError();
 }
 
 /// Kernel: convert complex128 state vector to complex64.
 __global__ void convert_state_to_complex64_kernel(
-    const cuDoubleComplex* __restrict__ input_state,
-    cuComplex* __restrict__ output_state,
+    const muDoubleComplex* __restrict__ input_state,
+    muComplex* __restrict__ output_state,
     size_t len
 ) {
     const size_t idx = blockIdx.x * blockDim.x + threadIdx.x;
     if (idx >= len) return;
 
-    const cuDoubleComplex v = input_state[idx];
-    output_state[idx] = make_cuComplex((float)v.x, (float)v.y);
+    const muDoubleComplex v = input_state[idx];
+    output_state[idx] = make_muComplex((float)v.x, (float)v.y);
 }
 
 /// Launch conversion kernel from complex128 to complex64.
 int convert_state_to_float(
-    const cuDoubleComplex* input_state_d,
-    cuComplex* output_state_d,
+    const muDoubleComplex* input_state_d,
+    muComplex* output_state_d,
     size_t len,
-    cudaStream_t stream
+    musaStream_t stream
 ) {
     if (len == 0) {
-        return cudaErrorInvalidValue;
+        return musaErrorInvalidValue;
     }
 
     const int blockSize = DEFAULT_BLOCK_SIZE;
@@ -946,31 +946,31 @@ int convert_state_to_float(
         len
     );
 
-    return (int)cudaGetLastError();
+    return (int)musaGetLastError();
 }
 
 /// Kernel: convert complex64 state vector to complex128.
 __global__ void convert_state_to_complex128_kernel(
-    const cuComplex* __restrict__ input_state,
-    cuDoubleComplex* __restrict__ output_state,
+    const muComplex* __restrict__ input_state,
+    muDoubleComplex* __restrict__ output_state,
     size_t len
 ) {
     const size_t idx = blockIdx.x * blockDim.x + threadIdx.x;
     if (idx >= len) return;
 
-    const cuComplex v = input_state[idx];
-    output_state[idx] = make_cuDoubleComplex((double)v.x, (double)v.y);
+    const muComplex v = input_state[idx];
+    output_state[idx] = make_muDoubleComplex((double)v.x, (double)v.y);
 }
 
 /// Launch conversion kernel from complex64 to complex128.
 int convert_state_to_double(
-    const cuComplex* input_state_d,
-    cuDoubleComplex* output_state_d,
+    const muComplex* input_state_d,
+    muDoubleComplex* output_state_d,
     size_t len,
-    cudaStream_t stream
+    musaStream_t stream
 ) {
     if (len == 0) {
-        return cudaErrorInvalidValue;
+        return musaErrorInvalidValue;
     }
 
     const int blockSize = DEFAULT_BLOCK_SIZE;
@@ -982,7 +982,7 @@ int convert_state_to_double(
         len
     );
 
-    return (int)cudaGetLastError();
+    return (int)musaGetLastError();
 }
 
 // TODO: Future encoding methods:

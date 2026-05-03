@@ -29,7 +29,7 @@ from .qdp_test_utils import requires_qdp
 
 @pytest.fixture(autouse=True)
 def require_cuda():
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
 

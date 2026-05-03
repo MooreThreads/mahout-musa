@@ -61,8 +61,8 @@ except ImportError:
 
 
 def sync_cuda() -> None:
-    if torch.cuda.is_available():
-        torch.cuda.synchronize()
+    if getattr(torch, "musa", None) is not None and torch.musa.is_available():
+        (torch.musa.synchronize() if getattr(torch, "musa", None) is not None else None)
 
 
 def parse_frameworks(raw: str) -> list[str]:
@@ -139,7 +139,7 @@ def run_pennylane(num_qubits: int, total_batches: int, batch_size: int, prefetch
             state_cpu = circuit(batch_cpu)
         except Exception:
             state_cpu = torch.stack([circuit(x) for x in batch_cpu])
-        _ = state_cpu.to("cuda", dtype=torch.complex64)
+        _ = state_cpu.to("musa", dtype=torch.complex64)
         processed += len(batch_cpu)
 
     sync_cuda()
@@ -171,7 +171,7 @@ def run_qiskit_init(
             qc.save_statevector()
             t_qc = transpile(qc, backend)
             state = backend.run(t_qc).result().get_statevector().data
-            _ = torch.tensor(state, device="cuda", dtype=torch.complex64)
+            _ = torch.tensor(state, device="musa", dtype=torch.complex64)
             processed += 1
 
     sync_cuda()
@@ -198,7 +198,7 @@ def run_qiskit_statevector(
         normalized = normalize_batch(batch)
         for vec in normalized:
             state = Statevector(vec)
-            _ = torch.tensor(state.data, device="cuda", dtype=torch.complex64)
+            _ = torch.tensor(state.data, device="musa", dtype=torch.complex64)
             processed += 1
 
     sync_cuda()
@@ -241,7 +241,7 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         raise SystemExit("CUDA device not available; GPU is required.")
 
     try:

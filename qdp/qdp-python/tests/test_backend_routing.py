@@ -40,7 +40,7 @@ def test_create_encoder_engine_instantiates_python_facade(
         lambda *args, **kwargs: ("fake", FakeAdapter()),
     )
 
-    engine = QdpEngine(backend="cuda")
+    engine = QdpEngine(backend="musa")
     assert isinstance(engine, QdpEngine)
     assert engine.backend == "fake"
 
@@ -64,10 +64,10 @@ def test_cuda_route_uses_rust_engine(monkeypatch: pytest.MonkeyPatch) -> None:
         backend_mod, "_load_rust_cuda_engine_class", lambda: FakeRustEngine
     )
 
-    engine = QdpEngine(device_id=3, precision="float64", backend="cuda")
+    engine = QdpEngine(device_id=3, precision="float64", backend="musa")
     value = engine.encode([1.0, 0.0], 1, "amplitude")
 
-    assert engine.backend == "cuda"
+    assert engine.backend == "musa"
     assert value == "rust-quantum-tensor"
     assert seen["init"] == {"device_id": 3, "precision": "float64"}
     assert seen["encode"]["encoding_method"] == "amplitude"
@@ -116,7 +116,7 @@ def test_missing_cuda_backend_fails_cleanly(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr(backend_mod, "CudaBackendEngine", MissingCudaBackendEngine)
 
     with pytest.raises(RuntimeError, match="_qdp.QdpEngine is unavailable"):
-        QdpEngine(backend="cuda")
+        QdpEngine(backend="musa")
 
 
 def test_quantum_tensor_wrapper_requires_dlpack() -> None:

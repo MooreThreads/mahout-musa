@@ -154,7 +154,7 @@ def run_training(
     Y_test = Y[idx[n_train:]]
 
     wires = tuple(range(num_qubits))
-    device = torch.device(f"cuda:{device_id}")
+    device = torch.device(f"musa:{device_id}")
     dtype = torch.float64
 
     feats_train = torch.tensor(X_train, dtype=dtype, device=device)
@@ -237,7 +237,7 @@ def run_training(
         "samples_per_sec": (steps_done * batch_size) / train_sec
         if train_sec > 0
         else 0.0,
-        "qml_device": "cuda",
+        "qml_device": "musa",
     }
 
 

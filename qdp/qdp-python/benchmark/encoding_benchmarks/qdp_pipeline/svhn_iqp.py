@@ -467,7 +467,7 @@ def _run_training_gpu(
         "samples_per_sec": (steps_done * batch_size) / train_sec
         if train_sec > 0
         else 0.0,
-        "qml_device": "cuda",
+        "qml_device": "musa",
     }
 
 
@@ -550,7 +550,7 @@ def main() -> None:
 
     n_qubits = args.n_qubits
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         raise SystemExit("CUDA is required for the QDP pipeline benchmark.")
 
     print("SVHN IQP variational classifier — QDP pipeline (2-class)")
@@ -564,7 +564,7 @@ def main() -> None:
         f"lr={args.lr}, optimizer={args.optimizer}"
     )
     print(
-        f"  CUDA: {torch.cuda.is_available()}, device_id: {args.device_id}, "
+        f"  CUDA: {getattr(torch, "musa", None) is not None and torch.musa.is_available()}, device_id: {args.device_id}, "
         f"backend={args.backend}"
     )
     print()

@@ -27,7 +27,7 @@ from .qdp_test_utils import requires_qdp
 def _has_multi_gpu():
     """Check if multiple GPUs are available via PyTorch."""
     try:
-        return torch.cuda.is_available() and torch.cuda.device_count() >= 2
+        return getattr(torch, "musa", None) is not None and torch.musa.is_available() and (torch.musa.device_count() if getattr(torch, "musa", None) is not None else 0) >= 2
     except ImportError:
         return False
 
@@ -81,7 +81,7 @@ def _cpu_iqp_state(data, num_qubits: int, enable_zz: bool) -> torch.Tensor:
 
         amplitudes.append(complex(real_sum / state_len, imag_sum / state_len))
 
-    return torch.tensor([amplitudes], dtype=torch.complex128, device="cuda:0")
+    return torch.tensor([amplitudes], dtype=torch.complex128, device="musa:0")
 
 
 @requires_qdp
@@ -256,7 +256,7 @@ def test_encode_tensor_cpu(data_shape, expected_shape):
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -284,7 +284,7 @@ def test_encode_from_tensorflow_binding():
     import numpy as np
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -315,7 +315,7 @@ def test_encode_errors():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -347,13 +347,13 @@ def test_encode_cuda_tensor(data_shape, expected_shape, expected_batch_size):
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
 
     # Create CUDA tensor
-    data = torch.tensor(data_shape, dtype=torch.float64, device="cuda:0")
+    data = torch.tensor(data_shape, dtype=torch.float64, device="musa:0")
     qtensor = engine.encode(data, 2, "amplitude")
 
     # Verify result
@@ -364,7 +364,7 @@ def test_encode_cuda_tensor(data_shape, expected_shape, expected_batch_size):
     # Verify normalization (each sample should have unit norm)
     for i in range(expected_batch_size):
         norm = torch.sqrt(torch.sum(torch.abs(result[i]) ** 2))
-        assert torch.isclose(norm, torch.tensor(1.0, device="cuda:0"), atol=1e-6)
+        assert torch.isclose(norm, torch.tensor(1.0, device="musa:0"), atol=1e-6)
 
 
 @requires_qdp
@@ -374,13 +374,13 @@ def test_encode_cuda_tensor_wrong_dtype():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
 
     # Amplitude encoding accepts float64 or float32 only; float16 is invalid
-    data = torch.tensor([1.0, 2.0, 3.0, 4.0], dtype=torch.float16, device="cuda:0")
+    data = torch.tensor([1.0, 2.0, 3.0, 4.0], dtype=torch.float16, device="musa:0")
     with pytest.raises(RuntimeError, match="float64 or float32"):
         engine.encode(data, 2, "amplitude")
 
@@ -392,11 +392,11 @@ def test_encode_cuda_tensor_angle_float16_rejected():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
-    data = torch.tensor([0.0, torch.pi / 2], dtype=torch.float16, device="cuda:0")
+    data = torch.tensor([0.0, torch.pi / 2], dtype=torch.float16, device="musa:0")
 
     with pytest.raises(
         RuntimeError, match="float64 for angle encoding|supports only 1D"
@@ -411,14 +411,14 @@ def test_encode_cuda_tensor_non_contiguous():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
 
     # Create non-contiguous CUDA tensor (via transpose)
     data = torch.tensor(
-        [[1.0, 2.0], [3.0, 4.0]], dtype=torch.float64, device="cuda:0"
+        [[1.0, 2.0], [3.0, 4.0]], dtype=torch.float64, device="musa:0"
     ).t()
     assert not data.is_contiguous()
 
@@ -440,7 +440,7 @@ def test_encode_cuda_tensor_device_mismatch():
     engine = QdpEngine(0)
 
     # Tensor on device 1 (wrong device)
-    data = torch.tensor([1.0, 2.0, 3.0, 4.0], dtype=torch.float64, device="cuda:1")
+    data = torch.tensor([1.0, 2.0, 3.0, 4.0], dtype=torch.float64, device="musa:1")
     with pytest.raises(RuntimeError, match="Device mismatch"):
         engine.encode(data, 2, "amplitude")
 
@@ -452,13 +452,13 @@ def test_encode_cuda_tensor_empty():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
 
     # Create empty CUDA tensor
-    data = torch.tensor([], dtype=torch.float64, device="cuda:0")
+    data = torch.tensor([], dtype=torch.float64, device="musa:0")
     with pytest.raises(RuntimeError, match="CUDA tensor cannot be empty"):
         engine.encode(data, 2, "amplitude")
 
@@ -477,13 +477,13 @@ def test_encode_cuda_tensor_preserves_input(data_shape, is_batch):
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
 
     # Create CUDA tensor and save a copy
-    data = torch.tensor(data_shape, dtype=torch.float64, device="cuda:0")
+    data = torch.tensor(data_shape, dtype=torch.float64, device="musa:0")
     data_clone = data.clone()
 
     # Encode
@@ -508,11 +508,11 @@ def test_encode_cuda_tensor_iqp_methods(encoding_method, data):
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
-    cuda_data = torch.tensor(data, dtype=torch.float64, device="cuda:0")
+    cuda_data = torch.tensor(data, dtype=torch.float64, device="musa:0")
 
     qtensor = engine.encode(cuda_data, 2, encoding_method)
     output = torch.from_dlpack(qtensor)
@@ -527,13 +527,13 @@ def test_encode_cuda_tensor_invalid_encoding_method():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
 
     # Unknown encoding should fail with supported-method guidance.
-    data = torch.tensor([1.0, 0.0, 0.0, 0.0], dtype=torch.float64, device="cuda:0")
+    data = torch.tensor([1.0, 0.0, 0.0, 0.0], dtype=torch.float64, device="musa:0")
 
     with pytest.raises(
         RuntimeError,
@@ -558,14 +558,14 @@ def test_encode_3d_rejected(input_type, error_match):
     import numpy as np
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
 
     # Create 3D data based on input type
     if input_type == "cuda_tensor":
-        data = torch.randn(2, 3, 4, dtype=torch.float64, device="cuda:0")
+        data = torch.randn(2, 3, 4, dtype=torch.float64, device="musa:0")
     elif input_type == "cpu_tensor":
         data = torch.randn(2, 3, 4, dtype=torch.float64)
     elif input_type == "numpy_array":
@@ -582,16 +582,16 @@ def test_encode_3d_rejected(input_type, error_match):
 @pytest.mark.parametrize(
     ("tensor_factory", "description"),
     [
-        (lambda: torch.zeros(4, dtype=torch.float64, device="cuda:0"), "zeros"),
+        (lambda: torch.zeros(4, dtype=torch.float64, device="musa:0"), "zeros"),
         (
             lambda: torch.tensor(
-                [1.0, float("nan"), 3.0, 4.0], dtype=torch.float64, device="cuda:0"
+                [1.0, float("nan"), 3.0, 4.0], dtype=torch.float64, device="musa:0"
             ),
             "NaN",
         ),
         (
             lambda: torch.tensor(
-                [1.0, float("inf"), 3.0, 4.0], dtype=torch.float64, device="cuda:0"
+                [1.0, float("inf"), 3.0, 4.0], dtype=torch.float64, device="musa:0"
             ),
             "Inf",
         ),
@@ -602,7 +602,7 @@ def test_encode_cuda_tensor_non_finite_values(tensor_factory, description):
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -626,11 +626,11 @@ def test_encode_cuda_tensor_output_dtype(precision, expected_dtype):
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0, precision=precision)
-    data = torch.tensor([1.0, 2.0, 3.0, 4.0], dtype=torch.float64, device="cuda:0")
+    data = torch.tensor([1.0, 2.0, 3.0, 4.0], dtype=torch.float64, device="musa:0")
     result = torch.from_dlpack(engine.encode(data, 2, "amplitude"))
     assert result.dtype == expected_dtype, (
         f"Expected {expected_dtype}, got {result.dtype}"
@@ -651,11 +651,11 @@ def test_encode_cuda_tensor_float32_input_output_dtype(precision, expected_dtype
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0, precision=precision)
-    data = torch.tensor([1.0, 2.0, 3.0, 4.0], dtype=torch.float32, device="cuda:0")
+    data = torch.tensor([1.0, 2.0, 3.0, 4.0], dtype=torch.float32, device="musa:0")
     result = torch.from_dlpack(engine.encode(data, 2, "amplitude"))
     assert result.dtype == expected_dtype, (
         f"Expected {expected_dtype}, got {result.dtype}"
@@ -676,11 +676,11 @@ def test_angle_encode_cuda_tensor_float32_input_output_dtype(precision, expected
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0, precision=precision)
-    data = torch.tensor([torch.pi / 2, 0.0], dtype=torch.float32, device="cuda:0")
+    data = torch.tensor([torch.pi / 2, 0.0], dtype=torch.float32, device="musa:0")
     result = torch.from_dlpack(engine.encode(data, 2, "angle"))
 
     assert result.dtype == expected_dtype, (
@@ -688,7 +688,7 @@ def test_angle_encode_cuda_tensor_float32_input_output_dtype(precision, expected
     )
     assert result.shape == (1, 4)
 
-    expected = torch.tensor([[0.0 + 0j, 1.0 + 0j, 0.0 + 0j, 0.0 + 0j]], device="cuda:0")
+    expected = torch.tensor([[0.0 + 0j, 1.0 + 0j, 0.0 + 0j, 0.0 + 0j]], device="musa:0")
     assert torch.allclose(result, expected.to(result.dtype), atol=1e-6, rtol=1e-6)
 
 
@@ -706,14 +706,14 @@ def test_angle_encode_cuda_tensor_float32_batch(precision, expected_dtype):
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0, precision=precision)
     data = torch.tensor(
         [[0.0, 0.0], [torch.pi / 2, 0.0]],
         dtype=torch.float32,
-        device="cuda:0",
+        device="musa:0",
     )
     result = torch.from_dlpack(engine.encode(data, 2, "angle"))
 
@@ -727,7 +727,7 @@ def test_angle_encode_cuda_tensor_float32_batch(precision, expected_dtype):
             [1.0 + 0j, 0.0 + 0j, 0.0 + 0j, 0.0 + 0j],
             [0.0 + 0j, 1.0 + 0j, 0.0 + 0j, 0.0 + 0j],
         ],
-        device="cuda:0",
+        device="musa:0",
     )
     assert torch.allclose(result, expected.to(result.dtype), atol=1e-6, rtol=1e-6)
 
@@ -739,14 +739,14 @@ def test_angle_encode_cuda_tensor_float32_batch_wrong_feature_count():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
     data = torch.tensor(
         [[0.0, 0.0, 0.0], [torch.pi / 2, 0.0, 0.0]],
         dtype=torch.float32,
-        device="cuda:0",
+        device="musa:0",
     )
 
     with pytest.raises(RuntimeError, match="sample_size=2|one angle per qubit"):
@@ -760,14 +760,14 @@ def test_angle_encode_cuda_tensor_float32_batch_non_contiguous():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
     data = torch.tensor(
         [[0.0, torch.pi / 2], [0.0, 0.0]],
         dtype=torch.float32,
-        device="cuda:0",
+        device="musa:0",
     ).t()
     assert not data.is_contiguous()
 
@@ -782,11 +782,11 @@ def test_angle_encode_cuda_tensor_float32_batch_empty():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
-    data = torch.empty((0, 2), dtype=torch.float32, device="cuda:0")
+    data = torch.empty((0, 2), dtype=torch.float32, device="musa:0")
 
     with pytest.raises(RuntimeError, match="CUDA tensor cannot be empty"):
         engine.encode(data, 2, "angle")
@@ -799,7 +799,7 @@ def test_basis_encode_basic():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -812,7 +812,7 @@ def test_basis_encode_basic():
     assert torch_tensor.shape == (1, 4)  # 2^2 = 4 amplitudes
 
     # |0⟩ = [1, 0, 0, 0]
-    expected = torch.tensor([[1.0 + 0j, 0.0 + 0j, 0.0 + 0j, 0.0 + 0j]], device="cuda:0")
+    expected = torch.tensor([[1.0 + 0j, 0.0 + 0j, 0.0 + 0j, 0.0 + 0j]], device="musa:0")
     assert torch.allclose(torch_tensor, expected.to(torch_tensor.dtype))
 
 
@@ -823,7 +823,7 @@ def test_basis_encode_nonzero_index():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -833,7 +833,7 @@ def test_basis_encode_nonzero_index():
     torch_tensor = torch.from_dlpack(qtensor)
 
     # |3⟩ = [0, 0, 0, 1]
-    expected = torch.tensor([[0.0 + 0j, 0.0 + 0j, 0.0 + 0j, 1.0 + 0j]], device="cuda:0")
+    expected = torch.tensor([[0.0 + 0j, 0.0 + 0j, 0.0 + 0j, 1.0 + 0j]], device="musa:0")
     assert torch.allclose(torch_tensor, expected.to(torch_tensor.dtype))
 
 
@@ -844,7 +844,7 @@ def test_basis_encode_3_qubits():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -873,7 +873,7 @@ def test_basis_encode_errors():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -906,7 +906,7 @@ def test_angle_encode_basic():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -918,7 +918,7 @@ def test_angle_encode_basic():
     assert torch_tensor.is_cuda
     assert torch_tensor.shape == (1, 4)
 
-    expected = torch.tensor([[1.0 + 0j, 0.0 + 0j, 0.0 + 0j, 0.0 + 0j]], device="cuda:0")
+    expected = torch.tensor([[1.0 + 0j, 0.0 + 0j, 0.0 + 0j, 0.0 + 0j]], device="musa:0")
     assert torch.allclose(torch_tensor, expected.to(torch_tensor.dtype))
 
 
@@ -929,7 +929,7 @@ def test_angle_encode_nonzero_angles():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -938,7 +938,7 @@ def test_angle_encode_nonzero_angles():
     qtensor = engine.encode(angles, 2, "angle")
     torch_tensor = torch.from_dlpack(qtensor)
 
-    expected = torch.tensor([[0.0 + 0j, 1.0 + 0j, 0.0 + 0j, 0.0 + 0j]], device="cuda:0")
+    expected = torch.tensor([[0.0 + 0j, 1.0 + 0j, 0.0 + 0j, 0.0 + 0j]], device="musa:0")
     assert torch.allclose(
         torch_tensor, expected.to(torch_tensor.dtype), atol=1e-6, rtol=1e-6
     )
@@ -951,7 +951,7 @@ def test_angle_encode_batch():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -967,7 +967,7 @@ def test_angle_encode_batch():
             [1.0 + 0j, 0.0 + 0j, 0.0 + 0j, 0.0 + 0j],
             [0.0 + 0j, 1.0 + 0j, 0.0 + 0j, 0.0 + 0j],
         ],
-        device="cuda:0",
+        device="musa:0",
     )
     assert torch.allclose(
         torch_tensor, expected.to(torch_tensor.dtype), atol=1e-6, rtol=1e-6
@@ -981,7 +981,7 @@ def test_angle_encode_errors():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -1013,7 +1013,7 @@ def test_encode_numpy_array(data_shape, expected_shape):
     import numpy as np
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -1038,7 +1038,7 @@ def test_encode_pathlib_path():
     import numpy as np
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -1075,7 +1075,7 @@ def test_iqp_z_encode_basic():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -1088,7 +1088,7 @@ def test_iqp_z_encode_basic():
     assert torch_tensor.shape == (1, 4)
 
     # Should get |00⟩ state: amplitude 1 at index 0, 0 elsewhere
-    expected = torch.tensor([[1.0 + 0j, 0.0 + 0j, 0.0 + 0j, 0.0 + 0j]], device="cuda:0")
+    expected = torch.tensor([[1.0 + 0j, 0.0 + 0j, 0.0 + 0j, 0.0 + 0j]], device="musa:0")
     assert torch.allclose(torch_tensor, expected, atol=1e-6)
 
 
@@ -1099,7 +1099,7 @@ def test_iqp_z_encode_nonzero():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -1114,7 +1114,7 @@ def test_iqp_z_encode_nonzero():
     # The state should be different from |00⟩
     # Verify normalization (sum of |amplitude|^2 = 1)
     norm = torch.sum(torch.abs(torch_tensor) ** 2)
-    assert torch.allclose(norm, torch.tensor(1.0, device="cuda:0"), atol=1e-6)
+    assert torch.allclose(norm, torch.tensor(1.0, device="musa:0"), atol=1e-6)
 
 
 @requires_qdp
@@ -1124,7 +1124,7 @@ def test_iqp_encode_basic():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -1138,7 +1138,7 @@ def test_iqp_encode_basic():
     assert torch_tensor.shape == (1, 4)
 
     # Should get |00⟩ state: amplitude 1 at index 0, 0 elsewhere
-    expected = torch.tensor([[1.0 + 0j, 0.0 + 0j, 0.0 + 0j, 0.0 + 0j]], device="cuda:0")
+    expected = torch.tensor([[1.0 + 0j, 0.0 + 0j, 0.0 + 0j, 0.0 + 0j]], device="musa:0")
     assert torch.allclose(torch_tensor, expected, atol=1e-6)
 
 
@@ -1149,7 +1149,7 @@ def test_iqp_encode_zz_effect():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -1170,8 +1170,8 @@ def test_iqp_encode_zz_effect():
     # Both should be normalized
     norm_z = torch.sum(torch.abs(tensor_z) ** 2)
     norm_zz = torch.sum(torch.abs(tensor_zz) ** 2)
-    assert torch.allclose(norm_z, torch.tensor(1.0, device="cuda:0"), atol=1e-6)
-    assert torch.allclose(norm_zz, torch.tensor(1.0, device="cuda:0"), atol=1e-6)
+    assert torch.allclose(norm_z, torch.tensor(1.0, device="musa:0"), atol=1e-6)
+    assert torch.allclose(norm_zz, torch.tensor(1.0, device="musa:0"), atol=1e-6)
 
 
 @requires_qdp
@@ -1181,7 +1181,7 @@ def test_iqp_encode_3_qubits():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0, precision="float64")
@@ -1195,7 +1195,7 @@ def test_iqp_encode_3_qubits():
 
     # Should get |000⟩ state: amplitude 1 at index 0, 0 elsewhere
     row = [1.0 + 0j] + [0.0 + 0j] * 7
-    expected = torch.tensor([row], dtype=torch.complex128, device="cuda:0")
+    expected = torch.tensor([row], dtype=torch.complex128, device="musa:0")
     assert torch.allclose(torch_tensor, expected, atol=1e-6)
 
 
@@ -1206,7 +1206,7 @@ def test_iqp_z_encode_batch():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -1219,12 +1219,12 @@ def test_iqp_z_encode_batch():
     assert torch_tensor.shape == (2, 4)
 
     # First sample (zero angles) should give |00⟩
-    expected_0 = torch.tensor([1.0 + 0j, 0.0 + 0j, 0.0 + 0j, 0.0 + 0j], device="cuda:0")
+    expected_0 = torch.tensor([1.0 + 0j, 0.0 + 0j, 0.0 + 0j, 0.0 + 0j], device="musa:0")
     assert torch.allclose(torch_tensor[0], expected_0, atol=1e-6)
 
     # Second sample should be different and normalized
     norm_1 = torch.sum(torch.abs(torch_tensor[1]) ** 2)
-    assert torch.allclose(norm_1, torch.tensor(1.0, device="cuda:0"), atol=1e-6)
+    assert torch.allclose(norm_1, torch.tensor(1.0, device="musa:0"), atol=1e-6)
 
 
 @requires_qdp
@@ -1234,7 +1234,7 @@ def test_iqp_encode_batch():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -1250,12 +1250,12 @@ def test_iqp_encode_batch():
     assert torch_tensor.shape == (2, 4)
 
     # First sample (zero params) should give |00⟩
-    expected_0 = torch.tensor([1.0 + 0j, 0.0 + 0j, 0.0 + 0j, 0.0 + 0j], device="cuda:0")
+    expected_0 = torch.tensor([1.0 + 0j, 0.0 + 0j, 0.0 + 0j, 0.0 + 0j], device="musa:0")
     assert torch.allclose(torch_tensor[0], expected_0, atol=1e-6)
 
     # Second sample should be different and normalized
     norm_1 = torch.sum(torch.abs(torch_tensor[1]) ** 2)
-    assert torch.allclose(norm_1, torch.tensor(1.0, device="cuda:0"), atol=1e-6)
+    assert torch.allclose(norm_1, torch.tensor(1.0, device="musa:0"), atol=1e-6)
 
 
 @requires_qdp
@@ -1265,7 +1265,7 @@ def test_iqp_encode_single_qubit():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -1277,7 +1277,7 @@ def test_iqp_encode_single_qubit():
     assert torch_tensor.shape == (1, 2)
 
     # Zero angle gives |0⟩
-    expected = torch.tensor([[1.0 + 0j, 0.0 + 0j]], device="cuda:0")
+    expected = torch.tensor([[1.0 + 0j, 0.0 + 0j]], device="musa:0")
     assert torch.allclose(torch_tensor, expected, atol=1e-6)
 
     # 1 qubit, iqp needs 1 parameter (no pairs)
@@ -1293,7 +1293,7 @@ def test_iqp_encode_errors():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -1328,7 +1328,7 @@ def test_iqp_fwt_normalization():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -1344,7 +1344,7 @@ def test_iqp_fwt_normalization():
 
         # Verify normalization (sum of |amplitude|^2 = 1)
         norm = torch.sum(torch.abs(torch_tensor) ** 2)
-        assert torch.isclose(norm, torch.tensor(1.0, device="cuda:0"), atol=1e-6), (
+        assert torch.isclose(norm, torch.tensor(1.0, device="musa:0"), atol=1e-6), (
             f"IQP {num_qubits} qubits not normalized: got {norm.item()}"
         )
 
@@ -1355,7 +1355,7 @@ def test_iqp_z_fwt_normalization():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -1368,7 +1368,7 @@ def test_iqp_z_fwt_normalization():
         torch_tensor = torch.from_dlpack(qtensor)
 
         norm = torch.sum(torch.abs(torch_tensor) ** 2)
-        assert torch.isclose(norm, torch.tensor(1.0, device="cuda:0"), atol=1e-6), (
+        assert torch.isclose(norm, torch.tensor(1.0, device="musa:0"), atol=1e-6), (
             f"IQP-Z {num_qubits} qubits not normalized: got {norm.item()}"
         )
 
@@ -1383,7 +1383,7 @@ def test_iqp_fwt_zero_params_gives_zero_state():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -1399,7 +1399,7 @@ def test_iqp_fwt_zero_params_gives_zero_state():
         # Should get |0...0⟩: amplitude 1 at index 0, 0 elsewhere
         state_len = 1 << num_qubits
         row = [1.0 + 0j] + [0.0 + 0j] * (state_len - 1)
-        expected = torch.tensor([row], dtype=torch_tensor.dtype, device="cuda:0")
+        expected = torch.tensor([row], dtype=torch_tensor.dtype, device="musa:0")
 
         assert torch.allclose(torch_tensor, expected, atol=1e-6), (
             f"IQP {num_qubits} qubits with zero params should give |0⟩ state"
@@ -1412,7 +1412,7 @@ def test_iqp_fwt_batch_normalization():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -1438,7 +1438,7 @@ def test_iqp_fwt_batch_normalization():
         # Check each sample is normalized
         for i in range(batch_size):
             norm = torch.sum(torch.abs(torch_tensor[i]) ** 2)
-            assert torch.isclose(norm, torch.tensor(1.0, device="cuda:0"), atol=1e-6), (
+            assert torch.isclose(norm, torch.tensor(1.0, device="musa:0"), atol=1e-6), (
                 f"IQP batch sample {i} not normalized: got {norm.item()}"
             )
 
@@ -1449,7 +1449,7 @@ def test_iqp_fwt_deterministic():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -1482,7 +1482,7 @@ def test_iqp_fwt_shared_vs_global_memory_threshold():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -1499,7 +1499,7 @@ def test_iqp_fwt_shared_vs_global_memory_threshold():
         assert torch_tensor.shape == (1, 1 << num_qubits)
 
         norm = torch.sum(torch.abs(torch_tensor) ** 2)
-        assert torch.isclose(norm, torch.tensor(1.0, device="cuda:0"), atol=1e-6), (
+        assert torch.isclose(norm, torch.tensor(1.0, device="musa:0"), atol=1e-6), (
             f"IQP {num_qubits} qubits not normalized at threshold: got {norm.item()}"
         )
 
@@ -1511,7 +1511,7 @@ def test_iqp_fwt_matches_naive_reference():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0, precision="float64")
@@ -1534,7 +1534,7 @@ def test_iqp_batch_matches_single_encode():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -1572,7 +1572,7 @@ def test_iqp_grid_stride_large_state_zero_params():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -1587,10 +1587,10 @@ def test_iqp_grid_stride_large_state_zero_params():
     norm = torch.sum(magnitudes**2)
 
     assert state.shape == (1, 1 << num_qubits)
-    assert torch.isclose(norm, torch.tensor(1.0, device="cuda:0"), atol=1e-6)
+    assert torch.isclose(norm, torch.tensor(1.0, device="musa:0"), atol=1e-6)
     assert torch.isclose(
         state[0, 0],
-        torch.tensor(1.0 + 0.0j, dtype=state.dtype, device="cuda:0"),
+        torch.tensor(1.0 + 0.0j, dtype=state.dtype, device="musa:0"),
         atol=1e-6,
     )
     assert torch.max(magnitudes[1:]) < 1e-6
@@ -1608,7 +1608,7 @@ def test_phase_encode_basic():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -1619,7 +1619,7 @@ def test_phase_encode_basic():
     assert torch_tensor.shape == (1, 4)
 
     val = 0.5 + 0j  # 1/√2^2 = 1/2
-    expected = torch.tensor([[val, val, val, val]], device="cuda:0")
+    expected = torch.tensor([[val, val, val, val]], device="musa:0")
     assert torch.allclose(
         torch_tensor, expected.to(torch_tensor.dtype), atol=1e-6, rtol=1e-6
     )
@@ -1636,7 +1636,7 @@ def test_phase_encode_single_qubit():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -1648,7 +1648,7 @@ def test_phase_encode_single_qubit():
     inv_sqrt2 = 1.0 / (2.0**0.5)
     expected = torch.tensor(
         [[inv_sqrt2 + 0j, 0.0 + inv_sqrt2 * 1j]],
-        device="cuda:0",
+        device="musa:0",
         dtype=torch.complex128,
     )
     assert torch.allclose(
@@ -1670,7 +1670,7 @@ def test_phase_encode_pi_phase():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -1681,7 +1681,7 @@ def test_phase_encode_pi_phase():
 
     expected = torch.tensor(
         [[0.5 + 0j, -0.5 + 0j, -0.5 + 0j, 0.5 + 0j]],
-        device="cuda:0",
+        device="musa:0",
         dtype=torch.complex128,
     )
     assert torch.allclose(
@@ -1696,7 +1696,7 @@ def test_phase_encode_normalization():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -1719,7 +1719,7 @@ def test_phase_encode_batch():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -1737,7 +1737,7 @@ def test_phase_encode_batch():
             [0.5 + 0j, 0.5 + 0j, 0.5 + 0j, 0.5 + 0j],
             [0.5 + 0j, -0.5 + 0j, -0.5 + 0j, 0.5 + 0j],
         ],
-        device="cuda:0",
+        device="musa:0",
         dtype=torch.complex128,
     )
     assert torch.allclose(
@@ -1752,7 +1752,7 @@ def test_phase_encode_errors():
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
@@ -1789,7 +1789,7 @@ def test_phase_encode_shape(data_shape, expected_shape):
     pytest.importorskip("torch")
     from _qdp import QdpEngine
 
-    if not torch.cuda.is_available():
+    if not getattr(torch, "musa", None) is not None and torch.musa.is_available():
         pytest.skip("GPU required for QdpEngine")
 
     engine = QdpEngine(0)
