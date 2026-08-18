@@ -1,95 +1,93 @@
+# mahout-musa
 
-<!--
-Licensed to the Apache Software Foundation (ASF) under one or more
-contributor license agreements.  See the NOTICE file distributed with
-this work for additional information regarding copyright ownership.
-The ASF licenses this file to You under the Apache License, Version 2.0
-(the "License"); you may not use this file except in compliance with
-the License.  You may obtain a copy of the License at
+`mahout-musa` is the Moore Threads maintained MUSA adaptation of Apache
+Mahout's Qumat/QDP source tree. Apache Mahout provides scalable mathematical,
+statistical, and machine learning components; this branch keeps the inherited
+Qumat Python package, QDP Rust runtime, website, examples, and project
+metadata while adding a Moore Threads MUSA path for GPU-oriented QDP code.
 
-    http://www.apache.org/licenses/LICENSE-2.0
+The inherited upstream version is `v0.6.0`, taken from the `qumat` project
+metadata in `pyproject.toml`. The upstream baseline commit is
+`245aad37237f81e224a4883cfd202734a0959aa8`. The MUSA adaptation commit is
+`d326c699d9c04e42638727dcf5113bce7d9e2516`.
 
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
--->
+## MUSA Changes
 
-# Apache Mahout
+- Adds MUSA-oriented QDP build support for Moore Threads GPUs.
+- Ports retained CUDA-oriented QDP runtime paths to the MUSA toolchain where
+  the upstream GPU abstractions allow it.
+- Preserves the inherited Python, Rust, documentation, examples, website, and
+  project automation layout.
+- Keeps upstream Apache Mahout attribution, notices, and development guidance.
 
-[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://www.apache.org/licenses/LICENSE-2.0)
-[![Python](https://img.shields.io/badge/Python-3.10--3.12-blue.svg)](https://www.python.org/)
-[![GitHub Stars](https://img.shields.io/github/stars/apache/mahout.svg)](https://github.com/apache/mahout/stargazers)
-[![GitHub Contributors](https://img.shields.io/github/contributors/apache/mahout.svg)](https://github.com/apache/mahout/graphs/contributors)
+See [MIGRATION_REPORT.md](./MIGRATION_REPORT.md) for the public source-level
+integration notes.
 
-The goal of the Apache Mahout™ project is to build an environment for quickly creating scalable, performant machine learning applications.\
-For additional information about Mahout, visit the [Mahout Home Page](http://mahout.apache.org/)
+## Dependencies
 
-## Qumat
+Typical development environments need:
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/apache/mahout/refs/heads/main/docs/assets/mascot_with_text.png" width="400" alt="Apache Mahout">
-</p>
+- Python 3.10 through 3.12, matching the `pyproject.toml` requirement.
+- A recent Rust toolchain for the QDP crate.
+- Moore Threads MUSA SDK with the MUSA compiler and runtime libraries.
+- The Python and Rust dependencies declared by `pyproject.toml`, `uv.lock`,
+  `qdp/Cargo.toml`, and `qdp/Cargo.lock`.
+- Node.js only when working on the inherited website under `website/`.
 
-Qumat is a high-level Python library for quantum computing that provides:
+The repository keeps the inherited dependency lock files so CPU, website,
+documentation, and QDP development workflows remain reproducible.
 
-- **Quantum Circuit Abstraction** - Build quantum circuits with standard gates (Hadamard, CNOT, Pauli, etc.) and run them on Qiskit, Cirq, or Amazon Braket with a single unified API. Write once, execute anywhere. Check out [basic gates](https://mahout.apache.org/docs/qumat/basic-gates/) for a quick introduction to the basic gates supported across all backends.
-- **QDP (Quantum Data Plane)** - Encode classical data into quantum states using GPU-accelerated kernels. Zero-copy tensor transfer via DLPack lets you move data between PyTorch, NumPy, and TensorFlow without overhead.
+## Build
 
-## Quick Start
-
-```bash
-pip install qumat
-```
-
-with QDP (Quantum Data Plane) support
+Install the Python package in editable mode from the repository root:
 
 ```bash
-pip install qumat[qdp]
+python -m pip install -e .
 ```
 
-### Qumat: Run a Quantum Circuit
+Build the QDP Rust crate from `qdp/`:
+
+```bash
+cd qdp
+cargo build --release
+```
+
+When building the MUSA path, make sure the Moore Threads SDK is available on
+the compiler and linker search paths expected by the QDP build scripts.
+
+## Basic Usage
+
+The inherited Qumat Python package can be imported after installation:
 
 ```python
-from qumat import QuMat
-
-qumat = QuMat({"backend_name": "qiskit", "backend_options": {"simulator_type": "aer_simulator"}})
-qumat.create_empty_circuit(num_qubits=2)
-qumat.apply_hadamard_gate(0)
-qumat.apply_cnot_gate(0, 1)
-qumat.execute_circuit()
+import qumat
 ```
 
-### QDP: Encode data for Quantum ML
+For examples and project-level usage, see the inherited `examples/`, `docs/`,
+and `qdp/` directories.
 
-```python
-import qumat.qdp as qdp
+## Repository Layout
 
-engine = qdp.QdpEngine(device_id=0)
-qtensor = engine.encode([1.0, 2.0, 3.0, 4.0], num_qubits=2, encoding_method="amplitude")
-```
+- `qumat/`: Python package sources.
+- `qdp/`: Rust QDP runtime and GPU-oriented implementation.
+- `examples/`: inherited example workloads.
+- `docs/`: inherited documentation sources.
+- `website/`: inherited project website.
+- `testing/`: inherited test and support assets.
 
-## Roadmap
+## Contributing
 
-### 2024
-- [x] Transition of Classic to maintenance mode
-- [x] Integration of Qumat with hardened (tests, docs, CI/CD) Cirq, Qiskit, and Braket backends
-- [x] Integration with Amazon Braket
-- [x] [Public talk about Qumat](https://2024.fossy.us/schedule/presentation/265/)
+Contributions should keep the MUSA integration close to the inherited QDP
+architecture and preserve Apache Mahout source completeness. Follow the
+inherited [CONTRIBUTING.md](./CONTRIBUTING.md) guidance for general project
+workflow and keep MUSA-specific changes localized where possible.
 
-### 2025
-- [x] [FOSDEM talk](https://fosdem.org/2025/schedule/event/fosdem-2025-5298-introducing-qumat-an-apache-mahout-joint-/)
-- [x] QDP: Foundation & Infrastructure (Rust workspace, build configuration)
-- [x] QDP: Core Implementation (CUDA kernels, CPU preprocessing, GPU memory management)
-- [x] QDP: Zero-copy and Safety (DLManagedTensor, DLPack structures)
-- [x] QDP: Python Binding (PyO3 wrapping, DLPack protocol)
+## Attribution
 
-### Q1 2026
-- [ ] QDP: Input Format Support (PyTorch, NumPy, TensorFlow integration)
-- [ ] QDP: Verification and Testing (device testing, benchmarking)
-- [ ] QDP: Additional Encoders (angle/basis encoding, multi-GPU optimization)
-- [ ] QDP: Integration & Release (documentation, example notebooks, PyPI publishing)
+This project is derived from Apache Mahout. Upstream notices are retained in
+[NOTICE](./NOTICE), and project metadata is retained in `doap_Mahout.rdf`.
 
-## Legal
-Please see the `NOTICE.txt` included in this directory for more information.
+## License
+
+`mahout-musa` is licensed under the Apache 2.0 license terms listed in the
+root [LICENSE](./LICENSE) file.
